@@ -1,0 +1,20 @@
+# KB Scraper 配置文件
+
+# 连接器配置
+connector:
+  base_path: samples/sample_docs
+
+# Pipeline 配置
+pipeline:
+  chunk_size: 1000      # 分块大小（字符数）
+  chunk_overlap: 200    # 块重叠大小（字符数）
+
+# 存储配置
+store:
+  db_path: kb_scraper.db              # SQLite 数据库路径
+  jsonl_path: knowledge_units.jsonl    # JSONL 导出路径
+
+# LLM 配置
+llm:
+  provider: demo  # demo / openai / ...
+

@@ -1,0 +1,22 @@
+原始 query：
+{query}
+
+已识别的实体（可能为空）：
+{entities}
+
+已推断意图（可能为空）：
+{intents}
+
+生成要求：
+- 生成 6~8 条候选 rewrites，供系统后续过滤到 2~5 条。
+- 必须至少包含：1 条 term_expand、1 条 intent_explicit；如果有实体，则至少 1 条 entity_explicit。
+- 每条 rewrite <= {max_chars} 字符。
+- 不要引入新事实，不要改变问题含义。
+
+请输出严格 JSON。
+
+
+
+
+
+

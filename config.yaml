@@ -2,7 +2,31 @@
 
 # 连接器配置
 connector:
+  type: demo  # demo / dingtalk / dingtalk_docs
+  # Demo 模式配置
   base_path: samples/sample_docs
+  
+  # 钉钉文档配置（旧版，使用 token 方式）
+  dingtalk:
+    base_url: https://oapi.dingtalk.com  # 钉钉 API 基础 URL
+    token: ""  # 访问令牌（已废弃，建议使用 dingtalk_docs）
+    space_id: null  # 知识库空间 ID（可选）
+    page_size: 50  # 每页大小
+    timeout: 30  # 请求超时（秒）
+  
+  # 钉钉文档配置（新版，使用 OAuth2）
+  dingtalk_docs:
+    corp_id: ""  # 企业 ID（corpId），必填
+    client_id: ""  # 应用 Client ID，必填
+    client_secret: ""  # 应用 Client Secret，必填（建议通过环境变量注入）
+    base_url: https://oapi.dingtalk.com  # 钉钉 API 基础 URL
+    mode: my_docs  # 列表模式：my_docs（获取我的文档）或 workspace_tree（查询知识库目录结构）
+    union_id: ""  # 用户 Union ID（my_docs 模式需要）
+    workspace_id: ""  # 知识库 ID（workspace_tree 模式需要）
+    page_size: 50  # 每页大小
+    timeout: 30  # 请求超时（秒）
+    cache_type: sqlite  # Token 缓存类型：sqlite 或 file
+    cache_path: .dingtalk_token_cache.db  # Token 缓存路径
 
 # Pipeline 配置
 pipeline:
@@ -16,5 +40,235 @@ store:
 
 # LLM 配置
 llm:
-  provider: demo  # demo / openai / ...
+  provider: dummy  # dummy / openai_compat
+  openai_compat:
+    base_url: https://api.openai.com
+    api_key: ""        # 建议通过环境变量注入；此处留空会自动回退 DummyLLMClient
+    model: gpt-4o-mini
+    timeout: 30
+
+# 向量库存储（Milvus）配置
+milvus:
+  uri: "http://127.0.0.1:19530"
+  token: ""
+  db: "default"
+  collection: "kb_scraper_qa"
+  dim: 1024
+  index_type: "HNSW"           # HNSW / IVF_FLAT 等
+  metric_type: "COSINE"        # COSINE / IP / L2
+  consistency_level: "Bounded"
+  batch_size: 128
+  overwrite_schema: false
+  drop_before_create: false
+
+# 向量模型（Embedding）配置
+embedding:
+  provider: "openai_compatible"         # 当前实现为 OpenAI 兼容 HTTP API
+  model: "text-embedding-3-large"
+  base_url: "https://api.openai.com"
+  api_key: ""
+  timeout: 30
+
+# 质检配置
+quality:
+  enable_llm_judge: false               # 是否启用 LLM 质检（默认关闭，避免成本）
+  llm_judge_model: ""                   # LLM 质检模型（如启用）
+  sample_rate: 0.1                      # LLM 质检采样率（仅对部分样本进行 LLM 质检）
+  judge_timeout: 20                     # LLM 质检超时时间（秒）
+  block_low_quality: true               # 是否阻止低质量单元进入向量库（默认 true）
+  min_quality_score: 80                 # 最低质量分数阈值（低于此分数视为低质量）
+  alert_on_low_quality_ratio: 0.2       # 低质量率告警阈值（0.2 = 20%）
+  alert_on_fail_count: 50               # 失败数量告警阈值
+
+# 调度器配置（用于 cron / Windows 任务计划）
+scheduler:
+  enabled: true                         # 是否启用调度器（仅做标记，实际由外部调度工具控制）
+  mode: "cron"                          # 调度模式标记（cron / windows_task / manual）
+  dry_run: false                        # 是否启用干运行模式（不实际写入数据）
+  lock_file: ".kb_scraper.lock"         # 运行锁文件路径（防止并发运行）
+
+# 运行时配置
+runtime:
+  run_name: "hourly_sync"               # 运行名称（用于标识不同的运行任务）
+  max_runtime_minutes: 50                # 最大运行时间（分钟），超时自动退出
+  exit_on_error: false                   # 遇到错误是否立即退出（false 时继续处理其他项）
+
+# 安全配置（数据保护）
+safety:
+  enable_vector_write: true             # 是否允许写入向量库（false 时跳过向量同步）
+  enable_delete_before_upsert: true     # 是否在 upsert 前先删除旧向量（保证幂等）
+  enable_rollback: true                  # 是否启用回滚功能
+
+# 告警配置
+alerts:
+  enabled: true                         # 是否启用告警
+  channels: ["console", "file"]         # 告警通道：console（控制台）、file（文件）、dingtalk（预留）、webhook（预留）
+  alert_log: "outputs/alerts.log"        # 告警日志文件路径
+
+# 清理配置
+cleanup:
+  keep_run_reports_days: 30             # 保留运行报告的天数（超过此天数的报告将被清理）
+  keep_logs_days: 14                    # 保留日志的天数（超过此天数的日志将被清理）
+
+# BM25 稀疏索引配置（OpenSearch/Elasticsearch）
+bm25:
+  engine: "opensearch"                  # "elasticsearch" | "opensearch"
+  base_url: "http://127.0.0.1:9200"    # ES/OS 服务地址
+  username: ""                          # 可空，用于认证
+  password: ""                          # 可空，用于认证
+  index: "kb_scraper_bm25"              # 索引名称
+  timeout: 30                           # 请求超时时间（秒）
+  verify_ssl: true                      # 是否验证 SSL 证书
+  shards: 1                             # 分片数
+  replicas: 0                           # 副本数
+  refresh: "false"                      # bulk 时 false，完成后手动 refresh
+  analyzer: "ik_smart"                  # 中文推荐：ik_smart / ik_max_word；没有 ik 就用 standard
+  recreate_index: false                 # true 则删除重建（开发用）
+  batch_size: 500                       # 批量写入大小
+
+# Query Rewrite（查询改写）配置
+rewrite:
+  enabled: true
+  max_rewrites: 5
+  min_rewrites: 2
+  mode: "llm"                           # "rule" | "llm" | "hybrid"
+  timeout: 20
+  max_retries: 2
+  temperature: 0.2
+  guardrails:
+    max_chars: 80                       # 单条改写最大长度
+    banned_patterns: ["帮我写", "生成代码", "小说", "骂人"]  # 防跑偏示例
+    similarity_threshold: 0.92          # rewrite 之间相似度阈值（过高则去重）
+    keep_original: true                 # 总是把原 query 放进候选
+  entity_linking:
+    enabled: true
+    top_entities: 8                     # 最多注入多少个实体
+    inject_style: "append"              # "append" | "parentheses"
+  term_dict:
+    enabled: true
+    source: "sqlite"                    # "sqlite"（从知识库 entities/tags/aliases 汇总）或 "file"
+    file_path: "resources/terms.json"   # 若 source=file
+  logging:
+    save_audit: true
+    audit_table: "query_audit"
+
+# Hybrid Recall（多路召回融合）配置
+hybrid:
+  enabled: true
+  topk_bm25: 50
+  topk_vec: 50
+  fusion:
+    method: "weighted_sum"              # weighted_sum | rrf
+    w_bm25: 0.55                        # BM25 权重（默认略高，关键词更稳）
+    w_vec: 0.45                         # 向量权重
+    normalize: "minmax"                 # minmax | zscore | rank
+    dedup_key: "unit_id"                # unit_id | raw_id
+    tie_breaker: "rerank"               # score | vec | bm25 | rerank（预留给 Step6）
+    max_candidates: 120                 # 融合后候选上限（交给 reranker）
+  filters:
+    enable: true
+    tags: []                            # 允许运行时覆盖
+    entities: []                        # 允许运行时覆盖
+    updated_after: ""                   # ISO8601，可空
+    updated_before: ""                  # ISO8601，可空
+  use_rewrites: true
+  max_rewrites_used: 4
+  logging:
+    save_trace: true
+    trace_table: "retrieval_trace"
+
+# Reranker 重排配置
+reranker:
+  enabled: true
+  provider: "http"                      # "http" | "local" | "none"
+  topn: 10                              # 输出 TopN
+  input_topk: 80                        # 从 hybrid 取多少候选来重排
+  timeout: 20
+  max_retries: 2
+  batch_size: 32
+  truncate:
+    max_question_chars: 120
+    max_answer_chars: 800
+    max_evidence_chars: 600
+    prefer_evidence: true              # true: evidence 优先，否则 answer 优先
+  scoring:
+    normalize: "softmax"               # softmax | minmax | none
+    temperature: 1.0
+  guards:
+    drop_empty_payload: true
+    penalize_low_quality: true
+    low_quality_threshold: 80
+    low_quality_penalty: 0.15
+  http:
+    base_url: "http://rerank.service"
+    api_key: ""
+    model: "bge-reranker-large"
+    path: "/v1/rerank"
+  local:
+    model_name: ""
+  logging:
+    save_trace: true
+    trace_table: "rerank_trace"
+
+# Neo4j 轻量知识图谱配置
+neo4j:
+  uri: "bolt://localhost:7687"
+  username: "neo4j"
+  password: ""  # 建议通过环境变量注入，不要在仓库中硬编码真实密码
+  database: "neo4j"
+  enabled: true
+  batch_size: 100
+  recreate: false                # true 时删除并重建（开发用）
+  logging:
+    save_sync_log: true
+    sync_table: "graph_sync_log"
+
+# Graph-RAG（图谱增强检索与可解释回答）配置
+graph_rag:
+  enabled: true
+  max_entities: 5
+  hop: 2
+  max_docs: 50
+  max_units: 200
+  prefer_metric: true
+  fallback_to_hybrid: true
+  filters:
+    use_doc_scope: true
+    use_unit_scope: false
+    use_tag_boost: true
+  explanation:
+    enabled: true
+    max_paths: 3
+    style: "bullets"          # bullets | inline
+  logging:
+    save_trace: true
+    trace_table: "graph_rag_trace"
+
+# 在线观测与告警（Observability & Alerting）
+observability:
+  enabled: true
+  storage: "sqlite"                 # sqlite | jsonl | both
+  log_dir: "outputs/obs"            # JSONL trace 存储目录
+  sample_rate: 1.0                  # 1.0 全量采样；0.1 抽样
+  redact:
+    enabled: true
+    keys: ["api_key", "password", "token", "secret"]  # 需要脱敏的字段 key
+  metrics:
+    window_minutes: 60              # 聚合窗口（最近 N 分钟）
+    buckets_latency_ms: [200, 500, 1000, 2000, 5000, 10000]
+  alerts:
+    enabled: true
+    channels: ["console", "file"]   # 预留 dingtalk/webhook 扩展
+    alert_log: "outputs/alerts.log"
+    thresholds:
+      empty_recall_rate: 0.15       # 空召回比例阈值
+      low_grounded_rate: 0.20       # 低 groundedness 比例阈值
+      clarify_rate: 0.35            # 反问比例阈值（过高说明命中差）
+      error_rate: 0.05              # 错误率阈值
+      p95_latency_ms: 3000          # p95 延迟阈值
+      avg_latency_ms: 1200          # 平均延迟阈值
+      rerank_fail_rate: 0.10        # rerank 失败比例
+      graph_fallback_rate: 0.40     # graph_rag 频繁 fallback 说明图谱范围问题
+  retention:
+    keep_days: 30                   # trace 保留天数
 

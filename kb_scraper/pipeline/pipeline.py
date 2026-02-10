@@ -47,19 +47,28 @@ class Pipeline:
         for idx, chunk in enumerate(chunks):
             try:
                 # 提取结构化信息
-                extracted_data = self.extractor.extract(
+                extracted = self.extractor.extract(
                     chunk,
                     context={'raw_item_id': item.id, 'title': item.title}
                 )
 
-                # 创建知识单元
+                if not extracted:
+                    logger.error(f"RawItem {item.id} chunk {idx} 提取失败或不符合 schema，已跳过")
+                    continue
+
+                # 创建知识单元（从提取结果中取字段）
                 unit_id = f"{item.id}_chunk_{idx}"
                 unit = KnowledgeUnit(
                     id=unit_id,
                     raw_item_id=item.id,
                     chunk_index=idx,
                     content=chunk,
-                    extracted_data=extracted_data,
+                    question=extracted.get('question', ''),
+                    answer=extracted.get('answer', ''),
+                    evidence=extracted.get('evidence', ''),
+                    source_url=extracted.get('source_url', ''),
+                    tags=extracted.get('tags', []),
+                    confidence=float(extracted.get('confidence', 0.0)),
                     metadata={
                         'source': item.metadata,
                         'chunk_size': len(chunk),

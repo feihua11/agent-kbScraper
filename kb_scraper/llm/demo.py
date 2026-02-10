@@ -9,32 +9,31 @@ logger = logging.getLogger(__name__)
 
 
 class DemoLLMClient(LLMClient):
-    """Demo LLM 客户端：模拟提取，不调用真实 API"""
+    """Demo LLM 客户端：模拟提取，不调用真实 API，输出符合 KnowledgeUnit schema 的字段"""
 
     def extract(self, prompt: str, text: str) -> Dict[str, Any]:
         """
-        模拟提取过程
-        
-        Args:
-            prompt: 提示词（未使用）
-            text: 待提取的文本
-            
-        Returns:
-            模拟的提取结果
+        模拟提取过程，返回包含 question, answer, evidence, source_url, tags, confidence 的 dict
         """
-        # 简单的模拟提取逻辑
-        words = text.split()
-        first_sentence = text.split('。')[0] if '。' in text else text[:100]
-        
-        extracted = {
-            '主题': first_sentence[:50] if len(first_sentence) > 50 else first_sentence,
-            '关键概念': words[:5] if len(words) >= 5 else words,
-            '重要实体': [w for w in words if len(w) > 3][:3],
-            '摘要': text[:200] if len(text) > 200 else text,
-            '文本长度': len(text),
-            '词数': len(words)
+        words = [w.strip() for w in text.replace('\\n', ' ').split() if w.strip()][:50]
+        first_sentence = text.split('。')[0] if '。' in text else text.split('\\n')[0][:120]
+
+        question = f"关于“{first_sentence.strip()}”的关键问题是什么？"
+        answer = (text.strip().replace('\\n', ' ')[:240]).strip()
+        evidence = (text.strip().replace('\\n', ' ')[:300]).strip()
+        source_url = ""  # Demo 模式下可能为空或 file:// 路径
+        tags = list({w.strip(',.。，()[]') for w in words if len(w) > 2})[:8]
+        confidence = 0.85
+
+        result = {
+            'question': question,
+            'answer': answer,
+            'evidence': evidence,
+            'source_url': source_url,
+            'tags': tags,
+            'confidence': confidence
         }
-        
+
         logger.debug(f"模拟提取完成，文本长度: {len(text)}")
-        return extracted
+        return result
 

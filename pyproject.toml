@@ -30,5 +30,5 @@ kb-scraper = "kb_scraper.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["kb_scraper*"]
+include = ["kb_scraper*", "agent*"]
 

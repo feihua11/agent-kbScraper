@@ -40,11 +40,11 @@ store:
 
 # LLM 配置
 llm:
-  provider: dummy  # dummy / openai_compat
+  provider: openai_compat  # dummy / openai_compat
   openai_compat:
-    base_url: https://api.openai.com
-    api_key: ""        # 建议通过环境变量注入；此处留空会自动回退 DummyLLMClient
-    model: gpt-4o-mini
+    base_url: https://dashscope.aliyuncs.com/compatible-mode/v1  # 注意：不要包含末尾的 /v1，代码会自动添加
+    api_key: "sk-27775b46d33c4e2ea5fe79fec5d21149"        # 建议通过环境变量注入；此处留空会自动回退 DummyLLMClient
+    model: qwen-plus   # gpt-4o-mini
     timeout: 30
 
 # 向量库存储（Milvus）配置
@@ -64,9 +64,9 @@ milvus:
 # 向量模型（Embedding）配置
 embedding:
   provider: "openai_compatible"         # 当前实现为 OpenAI 兼容 HTTP API
-  model: "text-embedding-3-large"
-  base_url: "https://api.openai.com"
-  api_key: ""
+  model: "text-embedding-v4"
+  base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1"  # 使用与 LLM 相同的服务
+  api_key: "sk-27775b46d33c4e2ea5fe79fec5d21149"        # 建议通过环境变量注入；如果使用阿里云 DashScope，填入你的 API Key
   timeout: 30
 
 # 质检配置
@@ -113,7 +113,7 @@ cleanup:
 # BM25 稀疏索引配置（OpenSearch/Elasticsearch）
 bm25:
   engine: "opensearch"                  # "elasticsearch" | "opensearch"
-  base_url: "http://127.0.0.1:9200"    # ES/OS 服务地址
+  base_url: "http://127.0.0.1:19200"   # ES/OS 服务地址（Docker 映射端口）
   username: ""                          # 可空，用于认证
   password: ""                          # 可空，用于认证
   index: "kb_scraper_bm25"              # 索引名称
@@ -180,7 +180,11 @@ hybrid:
 # Reranker 重排配置
 reranker:
   enabled: true
-  provider: "http"                      # "http" | "local" | "none"
+  provider: "http"                      # "http" | "local" | "none"（如果 rerank 服务不可用，设为 "none"）
+  # 注意：当 provider="none" 时，rerank 不会调用外部服务，只是按 fusion_score 排序
+  # 要启用 rerank，需要：
+  # 1. 设置 provider="http" 并配置 http.base_url（需要可用的 rerank 服务）
+  # 2. 或设置 provider="local" 并安装本地 rerank 模型（当前未实现）
   topn: 10                              # 输出 TopN
   input_topk: 80                        # 从 hybrid 取多少候选来重排
   timeout: 20
@@ -194,18 +198,19 @@ reranker:
   scoring:
     normalize: "softmax"               # softmax | minmax | none
     temperature: 1.0
+    alpha: 0.7                         # 融合权重：alpha * rerank_score + (1-alpha) * fusion_score
   guards:
     drop_empty_payload: true
     penalize_low_quality: true
     low_quality_threshold: 80
     low_quality_penalty: 0.15
   http:
-    base_url: "http://rerank.service"
-    api_key: ""
-    model: "bge-reranker-large"
-    path: "/v1/rerank"
+    base_url: "https://dashscope.aliyuncs.com/compatible-api"  # DashScope Rerank 服务地址
+    api_key: "sk-27775b46d33c4e2ea5fe79fec5d21149"  # DashScope API Key（建议通过环境变量 DASHSCOPE_API_KEY 注入）
+    model: "qwen3-rerank"              # Rerank 模型名称
+    path: "/v1/reranks"                # API 路径
   local:
-    model_name: ""
+    model_name: ""                      # 本地模型名称（当前未实现）
   logging:
     save_trace: true
     trace_table: "rerank_trace"
@@ -214,7 +219,7 @@ reranker:
 neo4j:
   uri: "bolt://localhost:7687"
   username: "neo4j"
-  password: ""  # 建议通过环境变量注入，不要在仓库中硬编码真实密码
+  password: "your_neo4j_password"  # 建议通过环境变量注入，不要在仓库中硬编码真实密码
   database: "neo4j"
   enabled: true
   batch_size: 100

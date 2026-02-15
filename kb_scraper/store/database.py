@@ -743,6 +743,21 @@ class DatabaseStore:
             logger.error(f"获取 RawItem 失败: {e}")
             return []
 
+    def delete_raw_item(self, raw_id: str) -> bool:
+        """删除指定的 raw_item"""
+        try:
+            conn = sqlite3.connect(self.db_path)
+            cursor = conn.cursor()
+            cursor.execute("DELETE FROM raw_items WHERE raw_id = ?", (raw_id,))
+            deleted = cursor.rowcount > 0
+            conn.commit()
+            conn.close()
+            logger.info(f"删除 raw_item: {raw_id}, 成功: {deleted}")
+            return deleted
+        except Exception as e:
+            logger.error(f"删除 raw_item 失败: {e}")
+            return False
+
     def delete_knowledge_units_by_raw_id(self, raw_item_id: str) -> int:
         """删除指定 raw_item_id 的所有 knowledge_units"""
         try:

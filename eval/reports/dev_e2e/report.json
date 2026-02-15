@@ -1,0 +1,187 @@
+{
+  "ts": "2026-02-14T04:42:31Z",
+  "config_snapshot": {
+    "rewrite": {
+      "enabled": true,
+      "max_rewrites": 5,
+      "min_rewrites": 2,
+      "mode": "llm",
+      "timeout": 20,
+      "max_retries": 2,
+      "temperature": 0.2,
+      "guardrails": {
+        "max_chars": 80,
+        "banned_patterns": [
+          "帮我写",
+          "生成代码",
+          "小说",
+          "骂人"
+        ],
+        "similarity_threshold": 0.92,
+        "keep_original": true
+      },
+      "entity_linking": {
+        "enabled": true,
+        "top_entities": 8,
+        "inject_style": "append"
+      },
+      "term_dict": {
+        "enabled": true,
+        "source": "sqlite",
+        "file_path": "resources/terms.json"
+      },
+      "logging": {
+        "save_audit": true,
+        "audit_table": "query_audit"
+      }
+    },
+    "hybrid": {
+      "enabled": true,
+      "topk_bm25": 50,
+      "topk_vec": 50,
+      "fusion": {
+        "method": "weighted_sum",
+        "w_bm25": 0.55,
+        "w_vec": 0.45,
+        "normalize": "minmax",
+        "dedup_key": "unit_id",
+        "tie_breaker": "rerank",
+        "max_candidates": 120
+      },
+      "filters": {
+        "enable": true,
+        "tags": [],
+        "entities": [],
+        "updated_after": "",
+        "updated_before": ""
+      },
+      "use_rewrites": true,
+      "max_rewrites_used": 4,
+      "logging": {
+        "save_trace": true,
+        "trace_table": "retrieval_trace"
+      }
+    },
+    "reranker": {
+      "enabled": true,
+      "provider": "none",
+      "topn": 10,
+      "input_topk": 80,
+      "timeout": 20,
+      "max_retries": 2,
+      "batch_size": 32,
+      "truncate": {
+        "max_question_chars": 120,
+        "max_answer_chars": 800,
+        "max_evidence_chars": 600,
+        "prefer_evidence": true
+      },
+      "scoring": {
+        "normalize": "softmax",
+        "temperature": 1.0
+      },
+      "guards": {
+        "drop_empty_payload": true,
+        "penalize_low_quality": true,
+        "low_quality_threshold": 80,
+        "low_quality_penalty": 0.15
+      },
+      "http": {
+        "base_url": "http://rerank.service",
+        "api_key": "",
+        "model": "bge-reranker-large",
+        "path": "/v1/rerank"
+      },
+      "local": {
+        "model_name": ""
+      },
+      "logging": {
+        "save_trace": true,
+        "trace_table": "rerank_trace"
+      }
+    },
+    "graph_rag": {
+      "enabled": true,
+      "max_entities": 5,
+      "hop": 2,
+      "max_docs": 50,
+      "max_units": 200,
+      "prefer_metric": true,
+      "fallback_to_hybrid": true,
+      "filters": {
+        "use_doc_scope": true,
+        "use_unit_scope": false,
+        "use_tag_boost": true
+      },
+      "explanation": {
+        "enabled": true,
+        "max_paths": 3,
+        "style": "bullets"
+      },
+      "logging": {
+        "save_trace": true,
+        "trace_table": "graph_rag_trace"
+      }
+    }
+  },
+  "dataset_stats": {
+    "num_samples": 1,
+    "type_distribution": {
+      "metric_boundary": 1
+    }
+  },
+  "metrics_summary": {
+    "final_top1_hit": 0.0,
+    "avg_groundedness": 0.7,
+    "clarify_rate": 0.0,
+    "avg_latency_ms": 8065.0
+  },
+  "per_sample_results": [
+    {
+      "id": "q_0001",
+      "query": "退款的买家算不算支付买家数？",
+      "type": "metric_boundary",
+      "gold_type": "",
+      "gold_ids": [],
+      "error": null,
+      "citations": [
+        {
+          "unit_id": "cdb9daded64ddb643fcdb069f61c45f51060776d73ee1a88625b358e095089d4",
+          "raw_id": "3b167a4a7def6d3ef7bbb96e1b36a275",
+          "source_url": "file://C:\\Users\\23014\\Desktop\\agent智能提取助手\\samples\\sample_docs\\南京清湛人工智能研究院员工手册.pdf",
+          "evidence": "形式每月支付，在职员工发薪日为次月25日，\n离职员工发薪日为次月25日，遇法定节假日顺延。\n2、薪资结算\n2.1 全额月薪按实际出勤天数计算。\n2.2 未满7个工作日不发放薪资。\n2.3 培训期薪资：岗前培训时间为3-5天，每日发放补贴10元。\n2.4 试用期薪资：入职不满1个月每天发放薪资30元作为补贴并\n扣除当月全勤奖200元，入职不满2个月按照基本薪资80%发放。\n2.5 转正薪资结算：试用",
+          "title": "南京清湛人工智能研究院员工手册"
+        },
+        {
+          "unit_id": "e43a26876fa23397d363de8fd1112b573e8430ee804fcb66f1886b3127e46879",
+          "raw_id": "2409c484722f54bca72a3b6e96db608c",
+          "source_url": "file://C:\\Users\\23014\\Desktop\\agent智能提取助手\\samples\\sample_docs\\南京清湛费用报销管理制度.docx",
+          "evidence": "违纪金额不予报销，对已经报销的，除退回违规报销金额外，同时对报销人予以违规报销金额5—10倍的罚款，情节严重者一律开除并做进一步处理。\n\n7. 审核人、审批人在资料不全、原始凭证不充分、项目不真实的情况下签名准予报销的，对审核人及审批人予以违规报销金额10%--50%的罚款。\n\n8. 因审核过失造成借款人未有效报账冲销借款，或者无法从工资扣回逾期借款者，经办责任人（含：各级审批人）应承担不低于流失",
+          "title": "南京清湛费用报销管理制度"
+        },
+        {
+          "unit_id": "dfb584e14ebb0de0e67e24ac05d5d9cdaefce9c4477c9742609257530e0556aa",
+          "raw_id": "bf7c82c77a0f69ddd8b24739819f0672",
+          "source_url": "file://C:\\Users\\23014\\Desktop\\agent智能提取助手\\samples\\sample_docs\\南京清湛人工智能研究院员工手册2024.pdf",
+          "evidence": "资将通过银行转账形式每月支付，在职员工发薪日为次月25日，离职员\n工发薪日为次月25日，遇法定节假日顺延。\n第二章：薪资结算\n2.1 全额月薪按实际出勤天数计算。\n2.2 未满7个工作日不发放薪资。\n2.3 培训期薪资：岗前培训时间为3-5天，每日发放补贴10元。\n2.4 试用期薪资：入职不满1个月每天发放薪资30元作为补贴并扣除当月\n全勤奖200元，入职不满2个月按照基本薪资80%发放。\n2.5",
+          "title": "南京清湛人工智能研究院员工手册2024"
+        }
+      ],
+      "latency_ms": 8065,
+      "final_answer": "根据知识库中的相关文档，综合来看：\n主要依据如下：\n- 来自《南京清湛人工智能研究院员工手册》中的说明：离职员工发薪日为次月25日，遇法定节假日顺延。\n2、薪资结算\n2.1 全额月薪按实际出勤天数计算。\n2.2 未满7个工作日不发放薪资。\n2.3 培训期薪资：岗前培训时间为3-5天，每日发放补贴10元。\n2.4 试用期薪资：入职不满1个月每天\n- 来自《南京清湛费用报销管理制度》中的说明：7. 审核人、审批人在资料不全、原始凭证不充分、项目不真实的情况下签名准予报销的，对审核人及审批人予以违规报销金额10%--50%的罚款。\n8. 因审核过失造成借款人未有效报账冲销借款，或者无法从工资扣回逾期借款者，经办责任人（含：各级审批\n- 来自《南京清湛人工智能研究院员工手册2024》中的说明：工发薪日为次月25日，遇法定节假日顺延。\n第二章：薪资结算\n2.1 全额月薪按实际出勤天数计算。\n2.2 未满7个工作日不发放薪资。\n2.3 培训期薪资：岗前培训时间为3-5天，每日发放补贴10元。\n2.4 试用期薪资：入职不满1个月每天发",
+      "verification": {
+        "status": "pass",
+        "reasons": [],
+        "confidence": 0.8
+      },
+      "final_top1_hit": 0,
+      "groundedness": {
+        "score": 0.7,
+        "reasons": [
+          "MISSING_MUST_TERMS"
+        ],
+        "flags": []
+      }
+    }
+  ]
+}

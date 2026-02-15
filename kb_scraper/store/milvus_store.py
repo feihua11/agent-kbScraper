@@ -171,7 +171,7 @@ class MilvusVectorStore:
             param=search_params,
             limit=topk,
             expr=expr,
-            output_fields=["raw_id", "unit_id", "question", "answer", "source_url", "tags", "updated_at"],
+            output_fields=["raw_id", "unit_id", "question", "answer", "evidence", "source_url", "tags", "updated_at"],
             consistency_level=self.consistency_level,
         )
         return results

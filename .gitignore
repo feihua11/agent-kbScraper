@@ -45,6 +45,29 @@ knowledge_units.jsonl
 .DS_Store
 Thumbs.db
 
+# 环境变量文件
+.env
+.env.local
+.env.*.local
+
+# 上传的文件（用户上传的文件，不包括示例文件）
+uploads/
+
+# 前端依赖
+node_modules/
+frontend/node_modules/
+
+# 数据库文件
+backend/kb_scraper.db
+backend/*.db
+
+# 临时文件
+backend/KB_API_FIXES.py
+backend/KB_FIXES.md
+backend/README_TROUBLESHOOTING.md
+
+
+
 
 
 

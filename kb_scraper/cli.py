@@ -130,6 +130,162 @@ def run_command(args):
         logger.warning("没有生成任何 KnowledgeUnit")
 
 
+def sync_command(args):
+    """sync 命令：将知识单元同步到向量库和BM25索引"""
+    logger.info(f"开始同步知识单元到向量库和BM25索引")
+    
+    # 加载配置
+    config = load_config()
+    
+    # 初始化数据库
+    db_path = config.get('store', {}).get('db_path', 'kb_scraper.db')
+    db_store = DatabaseStore(db_path=db_path)
+    
+    # 获取所有知识单元
+    from .models import KnowledgeUnit
+    import sqlite3
+    
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    cursor = conn.cursor()
+    
+    if args.limit:
+        cursor.execute("SELECT * FROM knowledge_units LIMIT ?", (args.limit,))
+    else:
+        cursor.execute("SELECT * FROM knowledge_units")
+    
+    rows = cursor.fetchall()
+    conn.close()
+    
+    if not rows:
+        logger.warning("没有找到知识单元，请先运行: python -m kb_scraper.cli run")
+        return
+    
+    # 转换为 KnowledgeUnit 对象
+    units = []
+    for row in rows:
+        try:
+            unit = KnowledgeUnit.from_dict(dict(row))
+            units.append(unit)
+        except Exception as e:
+            logger.error(f"解析知识单元失败: {e}")
+            continue
+    
+    logger.info(f"找到 {len(units)} 个知识单元，开始同步...")
+    
+    # 同步到 Milvus
+    milvus_cfg = config.get('milvus', {}) or {}
+    embed_cfg = config.get('embedding', {}) or {}
+    
+    if milvus_cfg.get('enabled', True):
+        try:
+            from .store.milvus_store import MilvusVectorStore
+            from .llm.embeddings import EmbeddingClient
+            from .vector_models import VectorRecord
+            
+            vec_store = MilvusVectorStore(milvus_cfg)
+            dim = int(milvus_cfg.get('dim', 1024))
+            emb_client = EmbeddingClient(
+                base_url=embed_cfg.get('base_url', 'https://api.openai.com'),
+                api_key=embed_cfg.get('api_key', ''),
+                model=embed_cfg.get('model', 'text-embedding-3-large'),
+                timeout=int(embed_cfg.get('timeout', 30)),
+                dim=dim,
+                max_retries=int(embed_cfg.get('max_retries', 4))
+            )
+            
+            # 批量处理（阿里云 DashScope 限制 batch size <= 10）
+            batch_size = 10  # 根据 API 限制调整
+            total_synced = 0
+            for i in range(0, len(units), batch_size):
+                batch = units[i:i+batch_size]
+                
+                # 生成向量
+                questions = [u.question or u.answer[:100] for u in batch]
+                try:
+                    embeddings = emb_client.embed_texts(questions)
+                except Exception as e:
+                    logger.error(f"生成向量失败: {e}")
+                    continue
+                
+                # 构建 VectorRecord
+                records = []
+                for unit, embedding in zip(batch, embeddings):
+                    record = VectorRecord(
+                        id=unit.unit_id or unit.id or f"vec_{unit.raw_id}",
+                        raw_id=unit.raw_id or unit.raw_item_id or "",
+                        unit_id=unit.unit_id or unit.id or "",
+                        question=unit.question or "",
+                        answer=unit.answer or "",
+                        evidence=unit.evidence or "",
+                        source_url=unit.source_url or "",
+                        tags=unit.tags or [],
+                        updated_at=unit.updated_at or unit.created_at or "",
+                        embedding=embedding
+                    )
+                    records.append(record)
+                
+                # 写入 Milvus
+                try:
+                    vec_store.upsert(records)
+                    total_synced += len(records)
+                    logger.info(f"已同步 {total_synced}/{len(units)} 个知识单元到 Milvus")
+                except Exception as e:
+                    logger.error(f"同步到 Milvus 失败: {e}")
+            
+            logger.info(f"Milvus 同步完成，共 {total_synced} 个知识单元")
+        except Exception as e:
+            logger.error(f"Milvus 同步失败: {e}")
+    
+    # 同步到 OpenSearch/BM25
+    bm25_cfg = config.get('bm25', {}) or {}
+    if bm25_cfg.get('enabled', True):
+        try:
+            from .store.bm25_store import Bm25Store, Bm25Doc
+            
+            bm25_store = Bm25Store(bm25_cfg)
+            if not bm25_store.available:
+                logger.warning("BM25 服务不可用，跳过同步")
+            else:
+                # 确保索引存在（如果创建失败，记录错误但继续）
+                try:
+                    bm25_store.ensure_index()
+                    logger.info("OpenSearch 索引已创建/验证")
+                except Exception as e:
+                    logger.warning(f"创建 OpenSearch 索引失败: {e}，但会继续尝试同步数据")
+                
+                # 构建 Bm25Doc
+                docs = []
+                for unit in units:
+                    doc = Bm25Doc(
+                        id=Bm25Doc.build_id(
+                            raw_id=unit.raw_id or unit.raw_item_id or "",
+                            unit_id=unit.unit_id or unit.id or "",
+                            question=unit.question or ""
+                        ),
+                        raw_id=unit.raw_id or unit.raw_item_id or "",
+                        unit_id=unit.unit_id or unit.id or "",
+                        source_type=unit.source_type or "demo",
+                        q_text=unit.question or unit.answer[:200] or "",
+                        title=unit.title,
+                        section_path=unit.section_path,
+                        tags=unit.tags or [],
+                        entities=unit.entities or [],
+                        updated_at=unit.updated_at or unit.created_at or "",
+                        source_url=unit.source_url or "",
+                        answer_summary=unit.answer[:200] if unit.answer else ""
+                    )
+                    docs.append(doc)
+                
+                # 批量写入
+                result = bm25_store.bulk_upsert(docs)
+                logger.info(f"BM25 同步完成: {result}")
+        except Exception as e:
+            logger.error(f"BM25 同步失败: {e}")
+    
+    logger.info("同步完成")
+
+
 def main():
     """主入口"""
     parser = argparse.ArgumentParser(
@@ -160,6 +316,15 @@ def main():
         '--incremental',
         action='store_true',
         help='增量处理（只处理未处理过的项）'
+    )
+    
+    # sync 命令
+    sync_parser = subparsers.add_parser('sync', help='同步知识单元到向量库和BM25索引')
+    sync_parser.add_argument(
+        '--limit',
+        type=int,
+        default=None,
+        help='限制同步数量（默认同步所有）'
     )
     
     # agent-ask 命令（LangGraph 工作流）
@@ -255,6 +420,8 @@ def main():
         fetch_command(args)
     elif args.command == 'run':
         run_command(args)
+    elif args.command == 'sync':
+        sync_command(args)
     elif args.command == 'agent-ask':
         from agent.graph import run_agent_once
 
@@ -271,9 +438,12 @@ def main():
         print("\n引用：")
         if st.citations:
             for c in st.citations:
-                title = c.get("title") or ""
+                title = c.get("title") or "未知文档"
                 url = c.get("source_url") or ""
-                print(f"- 《{title}》({url})")
+                if url:
+                    print(f"- 《{title}》({url})")
+                else:
+                    print(f"- 《{title}》")
         else:
             print("(无引用)")
 

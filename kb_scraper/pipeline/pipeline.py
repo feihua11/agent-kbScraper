@@ -57,17 +57,33 @@ class Pipeline:
                     continue
 
                 # 创建知识单元（从提取结果中取字段）
-                unit_id = f"{item.id}_chunk_{idx}"
+                # 生成 unit_id（使用稳定的 hash 方式）
+                from ..models import build_unit_id
+                unit_id = build_unit_id(
+                    raw_id=item.id,
+                    source_type=item.source_type or item.metadata.get('source', 'demo'),
+                    question=extracted.get('question', ''),
+                    answer=extracted.get('answer', ''),
+                    source_url=extracted.get('source_url', item.url)
+                )
+                
                 unit = KnowledgeUnit(
+                    unit_id=unit_id,
+                    raw_id=item.id,
+                    source_type=item.source_type or item.metadata.get('source', 'demo'),
+                    title=item.title,
+                    chunk_id=f"{item.id}_chunk_{idx}",
+                    question=extracted.get('question', ''),
+                    answer=extracted.get('answer', ''),
+                    evidence=extracted.get('evidence', chunk),  # 如果没有提取到 evidence，使用原始 chunk
+                    source_url=extracted.get('source_url', item.url),
+                    tags=extracted.get('tags', []),
+                    updated_at=item.updated_at.isoformat() if hasattr(item.updated_at, 'isoformat') else str(item.updated_at),
+                    # 向后兼容字段
                     id=unit_id,
                     raw_item_id=item.id,
                     chunk_index=idx,
                     content=chunk,
-                    question=extracted.get('question', ''),
-                    answer=extracted.get('answer', ''),
-                    evidence=extracted.get('evidence', ''),
-                    source_url=extracted.get('source_url', ''),
-                    tags=extracted.get('tags', []),
                     confidence=float(extracted.get('confidence', 0.0)),
                     metadata={
                         'source': item.metadata,

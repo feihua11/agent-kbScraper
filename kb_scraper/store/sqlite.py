@@ -1,5 +1,6 @@
 """SQLite 增量处理状态管理"""
 import hashlib
+import json
 import logging
 import sqlite3
 from datetime import datetime
@@ -383,5 +384,40 @@ class SQLiteProcessState:
         except Exception as e:
             logger.error(f"读取 BM25 同步数据失败: {e}")
             return []
+
+    def get_state(self, raw_id: str) -> Optional[dict]:
+        """获取指定 raw_id 的处理状态"""
+        try:
+            conn = sqlite3.connect(self.db_path)
+            conn.row_factory = sqlite3.Row
+            cursor = conn.cursor()
+            cursor.execute(
+                "SELECT * FROM process_state WHERE raw_id = ?",
+                (raw_id,)
+            )
+            row = cursor.fetchone()
+            conn.close()
+            
+            if row is None:
+                return None
+            
+            return dict(row)
+        except Exception as e:
+            logger.error(f"获取处理状态失败 raw_id={raw_id}: {e}")
+            return None
+    
+    def delete_state(self, raw_id: str) -> bool:
+        """删除指定 raw_id 的处理状态"""
+        try:
+            conn = sqlite3.connect(self.db_path)
+            cursor = conn.cursor()
+            cursor.execute("DELETE FROM process_state WHERE raw_id = ?", (raw_id,))
+            conn.commit()
+            deleted = cursor.rowcount > 0
+            conn.close()
+            return deleted
+        except Exception as e:
+            logger.error(f"删除处理状态失败 raw_id={raw_id}: {e}")
+            return False
 
 

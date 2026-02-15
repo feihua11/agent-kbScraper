@@ -1,6 +1,6 @@
 """向量相关数据模型"""
 from dataclasses import dataclass
-from typing import List
+from typing import List, Optional
 
 
 @dataclass
@@ -16,7 +16,9 @@ class VectorRecord:
     source_url: str
     tags: List[str]
     updated_at: str
-    embedding: List[float] | None = None
+    embedding: Optional[List[float]] = None
+
+
 
 
 

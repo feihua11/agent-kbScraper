@@ -117,9 +117,13 @@ class Bm25Store:
         if self.username and self.password:
             self.auth = HTTPBasicAuth(self.username, self.password)
 
-        # 测试连接
-        if not self.ping():
-            raise ConnectionError(f"无法连接到 {self.engine} at {self.base_url}")
+        # 测试连接（失败时不抛出异常，只标记为不可用）
+        self.available = self.ping()
+        if not self.available:
+            logger.warning(
+                f"无法连接到 {self.engine} at {self.base_url}，"
+                f"BM25 检索功能将不可用。请确保服务已启动或检查配置。"
+            )
 
     def _make_request(
         self, method: str, endpoint: str, data: Optional[Dict] = None, params: Optional[Dict] = None
@@ -151,7 +155,14 @@ class Bm25Store:
                 verify=self.verify_ssl,
             )
             response.raise_for_status()
-            return response.json()
+            # HEAD 请求没有响应体，直接返回空字典
+            if method.upper() == "HEAD":
+                return {}
+            # 尝试解析 JSON，如果失败返回空字典
+            try:
+                return response.json() if response.text else {}
+            except (ValueError, json.JSONDecodeError):
+                return {}
         except requests.HTTPError as e:
             status_code = e.response.status_code if e.response else None
             error_body = ""
@@ -398,6 +409,18 @@ class Bm25Store:
         Returns:
             搜索结果列表
         """
+        # 如果服务不可用，返回空列表
+        if not self.available:
+            logger.debug(f"BM25 服务不可用，跳过搜索: {query}")
+            return []
+        
+        # 确保索引存在（如果不存在则创建）
+        try:
+            if not self.ensure_index():
+                logger.warning("索引创建失败，但继续尝试搜索")
+        except Exception as e:
+            logger.warning(f"确保索引存在失败: {e}，继续尝试搜索")
+        
         # 构建查询
         must_clauses = []
         should_clauses = []

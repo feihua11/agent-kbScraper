@@ -28,6 +28,10 @@ class EmbeddingClient:
         dim: int,
         max_retries: int = 3,
     ) -> None:
+        # 确保 base_url 不以 /v1 结尾（代码会自动添加）
+        base_url = base_url.rstrip("/")
+        if base_url.endswith("/v1"):
+            base_url = base_url[:-3]
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
         self.model = model
@@ -37,6 +41,12 @@ class EmbeddingClient:
         self.session = requests.Session()
 
     def _embed_batch(self, texts: List[str]) -> List[List[float]]:
+        if not self.api_key:
+            raise ValueError(
+                "Embedding API Key 未配置。请在 config.yaml 中设置 embedding.api_key，"
+                "或通过环境变量 EMBEDDING_API_KEY 设置。"
+            )
+        
         url = f"{self.base_url}/v1/embeddings"
         headers = {
             "Authorization": f"Bearer {self.api_key}",
@@ -57,6 +67,12 @@ class EmbeddingClient:
         def _do() -> List[List[float]]:
             t0 = time.perf_counter()
             resp = self.session.post(url, headers=headers, json=payload, timeout=self.timeout)
+            
+            # 如果是 400 错误，记录详细错误信息
+            if resp.status_code == 400:
+                error_detail = resp.text[:500] if resp.text else "无详细信息"
+                logger.error(f"Embedding API 400 错误: {error_detail}, payload: {payload}")
+            
             resp.raise_for_status()
             dt = (time.perf_counter() - t0) * 1000
             logger.info(f"Embedding 调用完成 model={self.model}, batch={len(texts)}, elapsed_ms={dt:.1f}")
@@ -80,6 +96,9 @@ class EmbeddingClient:
         if not texts:
             return []
         return self._embed_batch(texts)
+
+
+
 
 
 

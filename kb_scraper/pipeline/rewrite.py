@@ -405,6 +405,10 @@ class LLMRewriter:
         system_prompt: str = "",
         user_prompt_tpl: str = "",
     ) -> None:
+        # 确保 base_url 不以 /v1 结尾（代码会自动添加）
+        base_url = base_url.rstrip("/")
+        if base_url.endswith("/v1"):
+            base_url = base_url[:-3]
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
         self.model = model
@@ -803,6 +807,9 @@ class QueryRewriteService:
                 logger.warning(f"写入 query_audit 失败: {e}")
 
         return result
+
+
+
 
 
 

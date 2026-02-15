@@ -1,0 +1,17 @@
+用户问题：{user_query}
+
+用户意图：{intent}
+
+证据包（evidence_pack）：
+{evidence_pack_json}
+
+请基于以上证据包生成回答。如果证据不足或冲突，请明确说明并生成澄清问题。
+
+
+
+
+
+
+
+
+

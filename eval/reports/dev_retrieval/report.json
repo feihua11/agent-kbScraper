@@ -1,0 +1,285 @@
+{
+  "ts": "2026-02-14T04:41:29Z",
+  "config_snapshot": {
+    "rewrite": {
+      "enabled": true,
+      "max_rewrites": 5,
+      "min_rewrites": 2,
+      "mode": "llm",
+      "timeout": 20,
+      "max_retries": 2,
+      "temperature": 0.2,
+      "guardrails": {
+        "max_chars": 80,
+        "banned_patterns": [
+          "帮我写",
+          "生成代码",
+          "小说",
+          "骂人"
+        ],
+        "similarity_threshold": 0.92,
+        "keep_original": true
+      },
+      "entity_linking": {
+        "enabled": true,
+        "top_entities": 8,
+        "inject_style": "append"
+      },
+      "term_dict": {
+        "enabled": true,
+        "source": "sqlite",
+        "file_path": "resources/terms.json"
+      },
+      "logging": {
+        "save_audit": true,
+        "audit_table": "query_audit"
+      }
+    },
+    "hybrid": {
+      "enabled": true,
+      "topk_bm25": 50,
+      "topk_vec": 50,
+      "fusion": {
+        "method": "weighted_sum",
+        "w_bm25": 0.55,
+        "w_vec": 0.45,
+        "normalize": "minmax",
+        "dedup_key": "unit_id",
+        "tie_breaker": "rerank",
+        "max_candidates": 120
+      },
+      "filters": {
+        "enable": true,
+        "tags": [],
+        "entities": [],
+        "updated_after": "",
+        "updated_before": ""
+      },
+      "use_rewrites": true,
+      "max_rewrites_used": 4,
+      "logging": {
+        "save_trace": true,
+        "trace_table": "retrieval_trace"
+      }
+    },
+    "reranker": {
+      "enabled": true,
+      "provider": "none",
+      "topn": 10,
+      "input_topk": 80,
+      "timeout": 20,
+      "max_retries": 2,
+      "batch_size": 32,
+      "truncate": {
+        "max_question_chars": 120,
+        "max_answer_chars": 800,
+        "max_evidence_chars": 600,
+        "prefer_evidence": true
+      },
+      "scoring": {
+        "normalize": "softmax",
+        "temperature": 1.0
+      },
+      "guards": {
+        "drop_empty_payload": true,
+        "penalize_low_quality": true,
+        "low_quality_threshold": 80,
+        "low_quality_penalty": 0.15
+      },
+      "http": {
+        "base_url": "http://rerank.service",
+        "api_key": "",
+        "model": "bge-reranker-large",
+        "path": "/v1/rerank"
+      },
+      "local": {
+        "model_name": ""
+      },
+      "logging": {
+        "save_trace": true,
+        "trace_table": "rerank_trace"
+      }
+    },
+    "graph_rag": {
+      "enabled": true,
+      "max_entities": 5,
+      "hop": 2,
+      "max_docs": 50,
+      "max_units": 200,
+      "prefer_metric": true,
+      "fallback_to_hybrid": true,
+      "filters": {
+        "use_doc_scope": true,
+        "use_unit_scope": false,
+        "use_tag_boost": true
+      },
+      "explanation": {
+        "enabled": true,
+        "max_paths": 3,
+        "style": "bullets"
+      },
+      "logging": {
+        "save_trace": true,
+        "trace_table": "graph_rag_trace"
+      }
+    }
+  },
+  "dataset_stats": {
+    "num_samples": 1,
+    "type_distribution": {
+      "metric_boundary": 1
+    }
+  },
+  "metrics_summary": {
+    "recall_at_k": {
+      "1": 0.0,
+      "3": 0.0,
+      "5": 0.0,
+      "10": 0.0,
+      "20": 0.0
+    },
+    "retrieval_top1_hit": 0.0,
+    "avg_latency_ms": 509.0
+  },
+  "per_sample_results": [
+    {
+      "id": "q_0001",
+      "query": "退款的买家算不算支付买家数？",
+      "type": "metric_boundary",
+      "gold_type": "",
+      "gold_ids": [],
+      "error": null,
+      "retrieved": [
+        {
+          "unit_id": "e43a26876fa23397d363de8fd1112b573e8430ee804fcb66f1886b3127e46879",
+          "raw_id": "2409c484722f54bca72a3b6e96db608c",
+          "source_url": "",
+          "score": 0.9510805128556845
+        },
+        {
+          "unit_id": "cdb9daded64ddb643fcdb069f61c45f51060776d73ee1a88625b358e095089d4",
+          "raw_id": "3b167a4a7def6d3ef7bbb96e1b36a275",
+          "source_url": "",
+          "score": 0.8771760952859581
+        },
+        {
+          "unit_id": "dfb584e14ebb0de0e67e24ac05d5d9cdaefce9c4477c9742609257530e0556aa",
+          "raw_id": "bf7c82c77a0f69ddd8b24739819f0672",
+          "source_url": "",
+          "score": 0.8106796540456183
+        },
+        {
+          "unit_id": "2349418cf4bed7ab9f99f12ab555d337b7b9d6178092a2737106c481d8e3c549",
+          "raw_id": "3b167a4a7def6d3ef7bbb96e1b36a275",
+          "source_url": "",
+          "score": 0.7688392824292216
+        },
+        {
+          "unit_id": "23e4c50b5cfb96a9cc4b8884eb2dc5713501936333faad491330214db7fba9d2",
+          "raw_id": "bf7c82c77a0f69ddd8b24739819f0672",
+          "source_url": "",
+          "score": 0.6355306868397584
+        },
+        {
+          "unit_id": "8487cb3a0cd7f215fe81ae25189a83acc4505dd8bdfab2a73576873d5652d381",
+          "raw_id": "3b167a4a7def6d3ef7bbb96e1b36a275",
+          "source_url": "",
+          "score": 0.5413162763357444
+        },
+        {
+          "unit_id": "8a9b98ae94b88de0c882cdfe350a88bd_chunk_0",
+          "raw_id": "8a9b98ae94b88de0c882cdfe350a88bd",
+          "source_url": "",
+          "score": 0.46810183045994924
+        },
+        {
+          "unit_id": "4fc3809a6a5928667721a12a5f7fb35f3abb67f210c0a588fc6367971e755228",
+          "raw_id": "8a9b98ae94b88de0c882cdfe350a88bd",
+          "source_url": "",
+          "score": 0.46810183045994924
+        },
+        {
+          "unit_id": "e4a0ccc21a5e9230a2010df52187c0ec686c3e823e7f0f4aaf4a31cd78fec24a",
+          "raw_id": "3b167a4a7def6d3ef7bbb96e1b36a275",
+          "source_url": "",
+          "score": 0.4637132721204684
+        },
+        {
+          "unit_id": "aa31853248bfae231602c60b3585c0acbb7f136c7a35273e5594a0f4194a1cfe",
+          "raw_id": "bf7c82c77a0f69ddd8b24739819f0672",
+          "source_url": "",
+          "score": 0.4170094378493215
+        },
+        {
+          "unit_id": "f278e6f93be2a34b57e445de2352e3a023c60f9c27cc28f471eeeb950c83f70a",
+          "raw_id": "2409c484722f54bca72a3b6e96db608c",
+          "source_url": "",
+          "score": 0.4140151156651733
+        },
+        {
+          "unit_id": "716fb7dd4ac3716e0242c49d82bc3101b8697d422598f55c9c7be776512c2b51",
+          "raw_id": "bf7c82c77a0f69ddd8b24739819f0672",
+          "source_url": "",
+          "score": 0.4025049321078844
+        },
+        {
+          "unit_id": "314548d93217ed0cc71448ca6f53bf7df67553d2aad733690326e3e736536d6c",
+          "raw_id": "bf7c82c77a0f69ddd8b24739819f0672",
+          "source_url": "",
+          "score": 0.39631083938572154
+        },
+        {
+          "unit_id": "02a4a6a9ea84aa6fb6212015400d3d19d758407f75d2778f109f2d94d68a430e",
+          "raw_id": "bf7c82c77a0f69ddd8b24739819f0672",
+          "source_url": "",
+          "score": 0.39016834685039237
+        },
+        {
+          "unit_id": "97e3d2d6c3e132edeb6ba4543dda1b22e340850615a099a01c3d0623f3f7b20b",
+          "raw_id": "3b167a4a7def6d3ef7bbb96e1b36a275",
+          "source_url": "",
+          "score": 0.3606286828111685
+        },
+        {
+          "unit_id": "ec78c12523db6edf05c0042f0c736b6fdec2ca9de06eea2b8612f33d5bd54126",
+          "raw_id": "bf7c82c77a0f69ddd8b24739819f0672",
+          "source_url": "",
+          "score": 0.33522188937586384
+        },
+        {
+          "unit_id": "1f75343b946a9ca134bc87da7dcf3cc945a139e72476baaa5d831f9c0f17112e",
+          "raw_id": "3b167a4a7def6d3ef7bbb96e1b36a275",
+          "source_url": "",
+          "score": 0.3189130031502384
+        },
+        {
+          "unit_id": "a9c8b94580987f4fec5c0e90a7d75caf783f2ec816fe89fda7e2029b408b2330",
+          "raw_id": "2409c484722f54bca72a3b6e96db608c",
+          "source_url": "",
+          "score": 0.30583948577342357
+        },
+        {
+          "unit_id": "9710816dbe542ffd939cea4046acec63e7f8c90ecb556fa91a52f97fe9da44ae",
+          "raw_id": "3b167a4a7def6d3ef7bbb96e1b36a275",
+          "source_url": "",
+          "score": 0.29059004942100225
+        },
+        {
+          "unit_id": "fe32840e7ca7165adbd3c4e62e4819ea3d8d821f676511a0d7006e0679c81cdf",
+          "raw_id": "d9152d6f910d35882a2e5ce3b61c4be9",
+          "source_url": "",
+          "score": 0.2879125870237655
+        }
+      ],
+      "latency_ms": 509,
+      "recall_hits": {
+        "1": 0,
+        "3": 0,
+        "5": 0,
+        "10": 0,
+        "20": 0
+      },
+      "retrieval_top1_hit": 0
+    }
+  ]
+}

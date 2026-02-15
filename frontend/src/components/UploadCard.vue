@@ -4,8 +4,8 @@
       class="upload-area"
       :class="{ 'drag-over': isDragOver }"
       @drop="handleDrop"
-      @dragover.prevent="isDragOver = true"
-      @dragleave="isDragOver = false"
+      @dragover.prevent="handleDragOver"
+      @dragleave="handleDragLeave"
       @click="triggerFileInput"
     >
       <input
@@ -88,8 +88,16 @@ function handleFileSelect(event: Event) {
   }
 }
 
+function handleDragOver() {
+  isDragOver.value = true
+}
+
+function handleDragLeave() {
+  isDragOver.value = false
+}
+
 function handleDrop(event: DragEvent) {
-  isDragOver = false
+  isDragOver.value = false
   if (event.dataTransfer?.files) {
     handleFiles(Array.from(event.dataTransfer.files))
   }

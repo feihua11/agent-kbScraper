@@ -263,3 +263,13 @@ class QualityReportGenerator:
 
 
 
+
+
+
+
+
+
+
+
+
+

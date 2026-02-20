@@ -21,9 +21,20 @@ echo 访问地址: http://localhost:8000
 echo API 文档: http://localhost:8000/docs
 echo.
 
-python main.py
+REM 使用 uvicorn 启动（推荐方式）
+uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+
+REM 如果 uvicorn 不可用，使用 python 直接运行
+REM python main.py
 
 pause
+
+
+
+
+
+
+
 
 
 

@@ -35,3 +35,13 @@ export interface FileDetailResponse extends FileItem {
   knowledge_unit_count?: number
 }
 
+
+
+
+
+
+
+
+
+
+

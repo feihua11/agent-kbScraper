@@ -1,13 +1,16 @@
 const API_BASE = '/api'
 
+// 获取token用于SSE请求
+function getAuthToken() {
+  return localStorage.getItem('token')
+}
+
 /**
- * 流式问答 API
+ * 流式问答 API（支持会话记忆）
  */
 export function askStream(query, options = {}) {
   const {
     sessionId,
-    userId,
-    dept,
     mode = 'auto',
     debug = false,
     onMeta,
@@ -26,8 +29,12 @@ export function askStream(query, options = {}) {
   })
 
   if (sessionId) params.append('session_id', sessionId)
-  if (userId) params.append('user_id', userId)
-  if (dept) params.append('dept', dept)
+
+  // SSE需要手动添加token（EventSource不支持自定义header）
+  const token = getAuthToken()
+  if (token) {
+    params.append('token', token)  // 注意：后端需要支持从query参数读取token
+  }
 
   const eventSource = new EventSource(`${API_BASE}/ask/stream?${params}`)
 
@@ -36,6 +43,7 @@ export function askStream(query, options = {}) {
   })
 
   eventSource.addEventListener('delta', (e) => {
+    console.log('SSE delta 事件:', e.data)
     if (onDelta) onDelta(e.data)
   })
 
@@ -111,4 +119,6 @@ export async function openSource(rawId) {
 
   return response.json()
 }
+
+
 

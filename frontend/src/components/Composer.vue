@@ -53,78 +53,14 @@ async function handleSend() {
   const query = inputText.value.trim()
   if (!query) return
 
-  // 添加用户消息
-  chatStore.addMessage({
-    role: 'user',
-    content: query
-  })
-
   // 清空输入
   inputText.value = ''
-  chatStore.loading = true
 
-  // 创建助手消息占位
-  const assistantMessageId = Date.now()
-  chatStore.addMessage({
-    id: assistantMessageId,
-    role: 'assistant',
-    content: '',
-    citations: []
-  })
-
-  // 启动流式请求
+  // 使用新的store发送消息
   try {
-    eventSource = askStream(query, {
-      sessionId: chatStore.sessionId,
-      mode: 'auto',
-      debug: true,
-      onMeta: (data) => {
-        try {
-          const meta = JSON.parse(data)
-          chatStore.activeRequestId = meta.request_id
-          chatStore.setRoute(meta.route)
-          chatStore.setIntent(meta.intent)
-        } catch (err) {
-          console.error('解析 meta 失败:', err)
-        }
-      },
-      onDelta: (text) => {
-        chatStore.updateLastMessage({
-          content: (chatStore.messages[chatStore.messages.length - 1].content || '') + text
-        })
-      },
-      onCitations: (citations) => {
-        chatStore.setCitations(citations)
-        chatStore.updateLastMessage({ citations })
-      },
-      onGraph: (graph) => {
-        chatStore.setGraph(graph)
-      },
-      onDebug: (debug) => {
-        chatStore.setDebug(debug)
-      },
-      onDone: (data) => {
-        chatStore.loading = false
-        if (data.status === 'clarified') {
-          chatStore.setClarifying(data.clarifying_question, data.clarify_options || [])
-        } else {
-          chatStore.clearClarifying()
-        }
-      },
-      onError: (error) => {
-        console.error('Stream error:', error)
-        chatStore.loading = false
-        chatStore.updateLastMessage({
-          content: '抱歉，请求失败，请稍后重试。'
-        })
-      }
-    })
+    eventSource = await chatStore.sendMessage(query)
   } catch (error) {
-    console.error('Failed to start stream:', error)
-    chatStore.loading = false
-    chatStore.updateLastMessage({
-      content: '抱歉，请求失败，请稍后重试。'
-    })
+    console.error('Failed to send message:', error)
   }
 }
 

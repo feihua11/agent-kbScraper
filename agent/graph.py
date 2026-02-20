@@ -198,6 +198,7 @@ def run_agent_once(
     user_id: str | None = None,
     dept: str | None = None,
     debug: bool = False,
+    **kwargs  # 支持传入context等额外参数
 ) -> AgentState:
     """
     执行一次完整的 Agent 问答流程
@@ -246,12 +247,16 @@ def run_agent_once(
 
     # ========== 创建初始状态 ==========
     req_id = uuid.uuid4().hex[:8]  # 生成请求 ID（8 位十六进制）
+    
+    # 支持从参数传入context（用于会话记忆）
+    context = kwargs.get("context") if "context" in kwargs else None
+    
     base_state = AgentState(
         request_id=req_id,
         user_query=query,
         user_id=user_id,
         dept=dept,
-        context=None,  # 上下文信息（可用于多轮对话）
+        context=context,  # 上下文信息（可用于多轮对话）
     )
 
     # ========== 可观测性追踪 ==========

@@ -247,8 +247,8 @@ def make_answer_node(config: Dict[str, Any], db_store: DatabaseStore):
             content = llm_client._chat_completions(messages)  # type: ignore[attr-defined]
             elapsed_ms = int((time.perf_counter() - t0) * 1000)
             logger.info(f"[Answer] LLM call completed, elapsed_ms={elapsed_ms}")
-            # 记录 LLM 返回的原始内容（前500字符，用于调试）
-            logger.debug(f"[Answer] LLM 原始返回内容（前500字符）: {content[:500]}")
+            # 记录 LLM 返回的原始内容（完整内容，用于调试）
+            logger.info(f"[Answer] LLM 原始返回内容（完整，长度={len(content)}）: {content}")
         except Exception as e:
             elapsed_ms = int((time.perf_counter() - t0) * 1000)
             logger.error(f"[Answer] LLM call failed, elapsed_ms={elapsed_ms}, error={e}")
@@ -403,15 +403,32 @@ def make_answer_node(config: Dict[str, Any], db_store: DatabaseStore):
                     llm_elapsed_ms = llm_result.get("_llm_elapsed_ms", 0)
                     llm_calls = 1
                     
-                    # 如果 LLM 返回 needs_clarification=true，降级为 clarify
-                    if needs_clarification or not answer_text:
-                        logger.warning(f"[Answer] LLM returned needs_clarification={needs_clarification} or empty answer (len={len(answer_text)}), confidence={confidence}, falling back to clarify")
-                        logger.debug(f"[Answer] LLM 返回的完整结果: {json.dumps(llm_result, ensure_ascii=False, indent=2)[:1000]}")
+                    # 记录 LLM 返回的完整结果（用于调试）
+                    logger.info(f"[Answer] LLM 返回的完整结果: {json.dumps(llm_result, ensure_ascii=False, indent=2)}")
+                    
+                    # 更宽松的判断：即使 needs_clarification=true，如果答案不为空且有内容，仍然返回答案
+                    # 只有在答案完全为空时才 fallback 到 clarify
+                    if not answer_text or len(answer_text.strip()) == 0:
+                        logger.warning(f"[Answer] LLM returned empty answer, needs_clarification={needs_clarification}, confidence={confidence}, falling back to clarify")
+                        result = _build_clarify_answer(state)
+                        state["final_answer"] = result["answer"]
+                        state["answer_style"] = "clarify"
+                        state["citations"] = []
+                    elif needs_clarification and confidence < 0.3 and len(llm_citations) == 0:
+                        # 只有在同时满足以下条件时才 fallback：
+                        # 1. needs_clarification=true
+                        # 2. confidence < 0.3（非常低）
+                        # 3. 没有 citations（完全没有引用）
+                        logger.warning(f"[Answer] LLM returned needs_clarification={needs_clarification}, low confidence={confidence}, no citations, falling back to clarify")
                         result = _build_clarify_answer(state)
                         state["final_answer"] = result["answer"]
                         state["answer_style"] = "clarify"
                         state["citations"] = []
                     else:
+                        # 即使 needs_clarification=true，只要答案不为空，仍然使用答案
+                        if needs_clarification:
+                            logger.info(f"[Answer] LLM returned needs_clarification={needs_clarification} but answer is not empty (len={len(answer_text)}), confidence={confidence}, using answer anyway")
+                        
                         # 步骤 2.4: 转换 citations 格式
                         # LLM 返回的 citations 格式：{"id": 1, "unit_id": "...", "source_url": "...", "title": "...", "evidence_snippet": "..."}
                         # state 需要的格式：{"unit_id": "...", "raw_id": "...", "source_url": "...", "evidence": "...", "title": "..."}

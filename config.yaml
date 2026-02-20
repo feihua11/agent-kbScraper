@@ -277,3 +277,10 @@ observability:
   retention:
     keep_days: 30                   # trace 保留天数
 
+# 会话记忆配置（Conversation Memory）
+memory:
+  enable_summary: true               # 是否启用摘要功能
+  window_size: 16                    # 最近N条消息（window memory）
+  summary_threshold: 30              # 消息数阈值（达到此数量开始生成摘要）
+  summary_interval: 10               # 每N条消息更新一次摘要
+

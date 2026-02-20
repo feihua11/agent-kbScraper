@@ -1,8 +1,16 @@
 <template>
   <div class="message-list">
+    <!-- 空状态提示 -->
+    <div v-if="chatStore.messages.length === 0 && !chatStore.loading" class="empty-state">
+      <div class="empty-icon">💬</div>
+      <div class="empty-text">选择一个会话开始对话</div>
+      <div class="empty-hint">或创建一个新会话</div>
+    </div>
+    
+    <!-- 消息列表 -->
     <div
       v-for="message in chatStore.messages"
-      :key="message.id"
+      :key="message.msg_id || message.id"
       :class="['message-item', message.role]"
     >
       <div class="message-avatar">
@@ -15,16 +23,16 @@
         </div>
         <div v-else class="assistant-bubble">
           <div class="markdown-content" v-html="renderMarkdown(message.content)"></div>
-          <div v-if="message.citations && message.citations.length > 0" class="citations">
+          <div v-if="(message.meta?.citations && message.meta.citations.length > 0) || (message.citations && message.citations.length > 0)" class="citations">
             <div class="citations-title">引用：</div>
             <div class="citations-list">
               <span
-                v-for="(cit, idx) in message.citations"
+                v-for="(cit, idx) in (message.meta?.citations || message.citations || [])"
                 :key="idx"
                 class="citation-link"
-                @click="scrollToCitation(cit.id)"
+                @click="scrollToCitation(cit.id || idx + 1)"
               >
-                [{{ cit.id }}]
+                [{{ cit.id || idx + 1 }}]
               </span>
             </div>
           </div>
@@ -105,6 +113,7 @@ function scrollToCitation(citationId) {
   padding: 16px;
   overflow-y: auto;
   flex: 1;
+  min-height: 0; /* 确保 flex 子元素可以正确收缩 */
 }
 
 .message-item {
@@ -240,5 +249,32 @@ function scrollToCitation(citationId) {
   40% {
     transform: scale(1);
   }
+}
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 40px;
+  color: #999;
+}
+
+.empty-icon {
+  font-size: 64px;
+  margin-bottom: 16px;
+  opacity: 0.5;
+}
+
+.empty-text {
+  font-size: 16px;
+  color: #666;
+  margin-bottom: 8px;
+}
+
+.empty-hint {
+  font-size: 14px;
+  color: #999;
 }
 </style>

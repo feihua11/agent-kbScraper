@@ -28,25 +28,37 @@ const chatStore = useChatStore()
 
 // 从 store 中获取 citations，优先使用最后一条助手消息的 citations
 const displayCitations = computed(() => {
-  // 优先使用最后一条助手消息的 citations
+  // 优先使用最后一条助手消息的 citations（从meta中获取）
   const lastAssistantMessage = [...chatStore.messages]
     .reverse()
-    .find(msg => msg.role === 'assistant' && msg.citations && msg.citations.length > 0)
+    .find(msg => {
+      if (msg.role === 'assistant') {
+        // 检查 meta.citations 或 citations
+        return (msg.meta && msg.meta.citations && msg.meta.citations.length > 0) || 
+               (msg.citations && msg.citations.length > 0)
+      }
+      return false
+    })
   
-  if (lastAssistantMessage && lastAssistantMessage.citations) {
-    // 确保每个 citation 都有 id，如果没有则使用索引
-    return lastAssistantMessage.citations.map((cit, idx) => ({
+  if (lastAssistantMessage) {
+    const citations = (lastAssistantMessage.meta && lastAssistantMessage.meta.citations) || lastAssistantMessage.citations || []
+    if (citations.length > 0) {
+      return citations.map((cit, idx) => ({
+        ...cit,
+        id: cit.id || (idx + 1).toString()
+      }))
+    }
+  }
+  
+  // 如果没有，使用 store 中的 activeAnswerMeta
+  if (chatStore.activeAnswerMeta && chatStore.activeAnswerMeta.citations) {
+    return chatStore.activeAnswerMeta.citations.map((cit, idx) => ({
       ...cit,
       id: cit.id || (idx + 1).toString()
     }))
   }
   
-  // 如果没有，使用 store 中的 citations
-  const storeCitations = chatStore.citations || []
-  return storeCitations.map((cit, idx) => ({
-    ...cit,
-    id: cit.id || (idx + 1).toString()
-  }))
+  return []
 })
 </script>
 

@@ -34,6 +34,10 @@ def _keyword_overlap_ratio(a: str, b: str) -> float:
 
 def make_verifier_node():
     def node(state: Dict[str, Any]) -> Dict[str, Any]:
+        # 前置节点已完成回答/澄清时直接跳过
+        if state.get("status") in ("answered", "clarified") and state.get("final_answer"):
+            return state
+
         query: str = state.get("user_query", "") or ""
         reranked: List[Dict[str, Any]] = state.get("reranked") or []
 

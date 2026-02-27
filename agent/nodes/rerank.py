@@ -13,6 +13,10 @@ logger = logging.getLogger(__name__)
 
 def make_rerank_node(reranker: RerankerService | None):
     def node(state: Dict[str, Any]) -> Dict[str, Any]:
+        # 前置节点已完成回答/澄清时直接跳过
+        if state.get("status") in ("answered", "clarified") and state.get("final_answer"):
+            return state
+
         cands_dict = state.get("candidates") or []
         if not cands_dict:
             state["reranked"] = []

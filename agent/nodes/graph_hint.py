@@ -15,6 +15,10 @@ def make_graph_hint_node(config: Dict[str, Any], db_store: DatabaseStore, neo4j_
     neo4j_cfg = config.get("neo4j", {}) or {}
 
     def node(state: Dict[str, Any]) -> Dict[str, Any]:
+        # 前置节点已完成回答/澄清时直接跳过
+        if state.get("status") in ("answered", "clarified") and state.get("final_answer"):
+            return state
+
         if state.get("route") != "graph_rag":
             return state
 

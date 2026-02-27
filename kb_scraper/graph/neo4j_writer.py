@@ -1,4 +1,4 @@
-"""Neo4j Graph Writer（轻量企业知识图谱写入）。
+"""Neo4j Graph Writer（轻量知识图谱写入）。
 
 只建当前业务必需的实体与关系，保证：
 - 所有节点可回溯（raw_id / source_url）。

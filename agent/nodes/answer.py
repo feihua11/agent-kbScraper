@@ -85,7 +85,7 @@ def make_answer_node(config: Dict[str, Any], db_store: DatabaseStore):
         system_prompt = system_prompt_path.read_text(encoding="utf-8")
     else:
         logger.warning(f"[Answer] System prompt not found: {system_prompt_path}, using default")
-        system_prompt = "你是企业内部智能查询助手的答案生成器，负责基于知识库证据生成 grounded 引用式回答。"
+        system_prompt = "你是智能问诊助手的答案生成器，负责基于知识库证据生成 grounded 引用式回答。"
     
     if user_prompt_path.exists():
         user_prompt_template = user_prompt_path.read_text(encoding="utf-8")
@@ -330,6 +330,10 @@ def make_answer_node(config: Dict[str, Any], db_store: DatabaseStore):
         """
         t0 = time.perf_counter()
         
+        # 如果前置节点（如 InputSafetyGate/HITLEscalation）已经给出了最终回答/澄清，则直接返回
+        if state.get("status") in ("answered", "clarified") and state.get("final_answer"):
+            return state
+
         # ========== 步骤 1: 获取验证状态 ==========
         v = state.get("verification") or {}
         status = v.get("status") or "need_clarify"  # 默认为需要澄清

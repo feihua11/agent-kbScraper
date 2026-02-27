@@ -106,6 +106,10 @@ class Tracer:
         status = "answered" if answer_style == "grounded" else "clarified"
         v = s.get("verification") or {}
         verification_status = v.get("status")
+        # HITL
+        hitl_triggered = bool((metrics.get("hitl") or {}).get("triggered"))
+        hitl_reason_code = (metrics.get("hitl") or {}).get("reason_code")
+        hitl_id = s.get("hitl_id")
         # Rewrite
         metrics = s.get("metrics") or {}
         rewrite_ms = (metrics.get("rewrite") or {}).get("elapsed_ms")
@@ -201,6 +205,9 @@ class Tracer:
             status=status,
             verification_status=verification_status,
             clarification_question=s.get("clarification_question"),
+            hitl_triggered=hitl_triggered,
+            hitl_reason_code=hitl_reason_code,
+            hitl_id=hitl_id,
             rewrites=s.get("rewrites") or [],
             entities=s.get("entities") or [],
             rewrite_elapsed_ms=rewrite_ms,

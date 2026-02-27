@@ -112,6 +112,85 @@ class ConversationDB:
             """)
             
             cursor.execute("CREATE INDEX IF NOT EXISTS idx_user_memory_user_id ON user_memory(user_id)")
+
+            # 5. hitl_requests 表（人工干预请求）
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS hitl_requests (
+                    hitl_id TEXT PRIMARY KEY,
+                    session_id TEXT NOT NULL,
+                    user_id TEXT NOT NULL,
+                    query TEXT NOT NULL,
+                    reason_code TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    context_json TEXT,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    FOREIGN KEY (session_id) REFERENCES sessions(session_id),
+                    FOREIGN KEY (user_id) REFERENCES users(user_id)
+                )
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_hitl_session_id ON hitl_requests(session_id)")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_hitl_user_id ON hitl_requests(user_id)")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_hitl_status ON hitl_requests(status)")
+
+            # 6. hitl_comments 表（用户/人工补充信息）
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS hitl_comments (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    hitl_id TEXT NOT NULL,
+                    user_id TEXT NOT NULL,
+                    role TEXT NOT NULL, -- user / staff
+                    content TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY (hitl_id) REFERENCES hitl_requests(hitl_id),
+                    FOREIGN KEY (user_id) REFERENCES users(user_id)
+                )
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_hitl_comments_hitl_id ON hitl_comments(hitl_id)")
+
+            # 7. ingest_jobs 表（知识库上传/入库任务）
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS ingest_jobs (
+                    job_id TEXT PRIMARY KEY,
+                    user_id TEXT NOT NULL,
+                    raw_id TEXT NOT NULL,
+                    file_name TEXT NOT NULL,
+                    source_type TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    error_message TEXT,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    FOREIGN KEY (user_id) REFERENCES users(user_id)
+                )
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_ingest_jobs_user_id ON ingest_jobs(user_id)")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_ingest_jobs_status ON ingest_jobs(status)")
+
+            # 8. ragas_metrics 表（RAG 质量评估结果）
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS ragas_metrics (
+                    eval_id TEXT PRIMARY KEY,
+                    request_id TEXT,
+                    session_id TEXT,
+                    msg_id TEXT,
+                    user_id TEXT,
+                    kb_id TEXT,
+                    model_version TEXT,
+                    question TEXT NOT NULL,
+                    answer TEXT NOT NULL,
+                    contexts_json TEXT,
+                    context_recall REAL,
+                    context_precision REAL,
+                    faithfulness REAL,
+                    answer_relevance REAL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY (session_id) REFERENCES sessions(session_id),
+                    FOREIGN KEY (user_id) REFERENCES users(user_id)
+                )
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_ragas_created_at ON ragas_metrics(created_at)")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_ragas_kb_id ON ragas_metrics(kb_id)")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_ragas_model_version ON ragas_metrics(model_version)")
             
             conn.commit()
             conn.close()
@@ -425,4 +504,480 @@ class ConversationDB:
             return False
         finally:
             conn.close()
+
+    # ========== HITL 操作 ==========
+
+    def create_hitl_request(
+        self,
+        hitl_id: str,
+        session_id: str,
+        user_id: str,
+        query: str,
+        reason_code: str,
+        status: str = "open",
+        context_json: Optional[str] = None,
+    ) -> bool:
+        """创建 HITL 请求"""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        now = datetime.now().isoformat()
+        try:
+            cursor.execute(
+                """
+                INSERT INTO hitl_requests
+                    (hitl_id, session_id, user_id, query, reason_code, status, context_json, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (hitl_id, session_id, user_id, query, reason_code, status, context_json or "{}", now, now),
+            )
+            conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"创建 HITL 请求失败: {e}")
+            return False
+        finally:
+            conn.close()
+
+    def get_hitl_request(self, hitl_id: str) -> Optional[Dict[str, Any]]:
+        """获取 HITL 请求详情"""
+        conn = sqlite3.connect(self.db_path)
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM hitl_requests WHERE hitl_id = ?", (hitl_id,))
+        row = cursor.fetchone()
+        conn.close()
+        if row:
+            return dict(row)
+        return None
+
+    def add_hitl_comment(self, hitl_id: str, user_id: str, role: str, content: str) -> bool:
+        """为 HITL 请求添加评论/补充信息"""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        now = datetime.now().isoformat()
+        try:
+            cursor.execute(
+                """
+                INSERT INTO hitl_comments (hitl_id, user_id, role, content, created_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (hitl_id, user_id, role, content, now),
+            )
+            conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"添加 HITL 评论失败: {e}")
+            return False
+        finally:
+            conn.close()
+
+    def list_hitl_comments(self, hitl_id: str) -> List[Dict[str, Any]]:
+        """列出 HITL 评论"""
+        conn = sqlite3.connect(self.db_path)
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            SELECT id, hitl_id, user_id, role, content, created_at
+            FROM hitl_comments
+            WHERE hitl_id = ?
+            ORDER BY created_at ASC
+            """,
+            (hitl_id,),
+        )
+        rows = cursor.fetchall()
+        conn.close()
+        return [dict(r) for r in rows]
+
+    def resolve_hitl_request(
+        self,
+        hitl_id: str,
+        resolver_user_id: str,
+        answer: str,
+        evidence_source: Optional[str] = None,
+        extra: Optional[Dict[str, Any]] = None,
+    ) -> bool:
+        """将 HITL 请求标记为已解决，并记录人工答案快照"""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        now = datetime.now().isoformat()
+        try:
+            # 更新 hitl_requests 状态
+            snapshot = {
+                "resolved_by": resolver_user_id,
+                "answer": answer,
+                "evidence_source": evidence_source,
+                "extra": extra or {},
+            }
+            cursor.execute(
+                """
+                UPDATE hitl_requests
+                SET status = ?, context_json = ?, updated_at = ?
+                WHERE hitl_id = ?
+                """,
+                ("resolved", json.dumps(snapshot, ensure_ascii=False), now, hitl_id),
+            )
+            conn.commit()
+            return cursor.rowcount > 0
+        except Exception as e:
+            logger.error(f"解析 HITL 请求失败: {e}")
+            return False
+        finally:
+            conn.close()
+
+    # ========== Ingest Jobs 操作 ==========
+
+    def create_ingest_job(
+        self,
+        job_id: str,
+        user_id: str,
+        raw_id: str,
+        file_name: str,
+        source_type: str,
+        status: str = "pending",
+    ) -> bool:
+        """创建知识库入库任务记录"""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        now = datetime.now().isoformat()
+        try:
+            cursor.execute(
+                """
+                INSERT INTO ingest_jobs (
+                    job_id, user_id, raw_id, file_name, source_type, status, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (job_id, user_id, raw_id, file_name, source_type, status, now, now),
+            )
+            conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"创建 ingest_job 失败: {e}")
+            return False
+        finally:
+            conn.close()
+
+    def update_ingest_job_status(
+        self,
+        job_id: str,
+        status: str,
+        error_message: Optional[str] = None,
+    ) -> bool:
+        """更新知识库入库任务状态"""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        now = datetime.now().isoformat()
+        try:
+            cursor.execute(
+                """
+                UPDATE ingest_jobs
+                SET status = ?, error_message = ?, updated_at = ?
+                WHERE job_id = ?
+                """,
+                (status, error_message, now, job_id),
+            )
+            conn.commit()
+            return cursor.rowcount > 0
+        except Exception as e:
+            logger.error(f"更新 ingest_job 状态失败: {e}")
+            return False
+        finally:
+            conn.close()
+
+    def list_ingest_jobs(
+        self,
+        user_id: str,
+        limit: int = 50,
+    ) -> List[Dict[str, Any]]:
+        """列出用户的知识库入库任务（按创建时间倒序）"""
+        conn = sqlite3.connect(self.db_path)
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
+        try:
+            cursor.execute(
+                """
+                SELECT job_id, user_id, raw_id, file_name, source_type,
+                       status, error_message, created_at, updated_at
+                FROM ingest_jobs
+                WHERE user_id = ?
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                (user_id, limit),
+            )
+            rows = cursor.fetchall()
+            return [dict(r) for r in rows]
+        except Exception as e:
+            logger.error(f"列出 ingest_jobs 失败: {e}")
+            return []
+        finally:
+            conn.close()
+
+    def get_ingest_job(self, job_id: str) -> Optional[Dict[str, Any]]:
+        """获取单个知识库入库任务详情"""
+        conn = sqlite3.connect(self.db_path)
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
+        try:
+            cursor.execute(
+                "SELECT * FROM ingest_jobs WHERE job_id = ?",
+                (job_id,),
+            )
+            row = cursor.fetchone()
+            if row:
+                return dict(row)
+            return None
+        except Exception as e:
+            logger.error(f"获取 ingest_job 失败: {e}")
+            return None
+        finally:
+            conn.close()
+
+    def get_one_pending_ingest_job(self) -> Optional[Dict[str, Any]]:
+        """获取一个待处理的知识库入库任务（按创建时间升序）"""
+        conn = sqlite3.connect(self.db_path)
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
+        try:
+            cursor.execute(
+                """
+                SELECT * FROM ingest_jobs
+                WHERE status = 'pending'
+                ORDER BY created_at ASC
+                LIMIT 1
+                """
+            )
+            row = cursor.fetchone()
+            if row:
+                return dict(row)
+            return None
+        except Exception as e:
+            logger.error(f"获取 pending ingest_job 失败: {e}")
+            return None
+        finally:
+            conn.close()
+
+    # ========== RAGAS 指标存储与查询 ==========
+
+    def insert_ragas_metric(
+        self,
+        eval_id: str,
+        request_id: Optional[str],
+        session_id: Optional[str],
+        msg_id: Optional[str],
+        user_id: Optional[str],
+        kb_id: Optional[str],
+        model_version: Optional[str],
+        question: str,
+        answer: str,
+        contexts_json: Optional[str],
+        context_recall: Optional[float],
+        context_precision: Optional[float],
+        faithfulness: Optional[float],
+        answer_relevance: Optional[float],
+        created_at: Optional[str] = None,
+    ) -> bool:
+        """写入一条 RAGAS 评估结果。"""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        now = created_at or datetime.now().isoformat()
+        try:
+            cursor.execute(
+                """
+                INSERT INTO ragas_metrics (
+                    eval_id, request_id, session_id, msg_id, user_id,
+                    kb_id, model_version, question, answer, contexts_json,
+                    context_recall, context_precision, faithfulness, answer_relevance,
+                    created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    eval_id,
+                    request_id,
+                    session_id,
+                    msg_id,
+                    user_id,
+                    kb_id,
+                    model_version,
+                    question,
+                    answer,
+                    contexts_json,
+                    context_recall,
+                    context_precision,
+                    faithfulness,
+                    answer_relevance,
+                    now,
+                ),
+            )
+            conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"写入 ragas_metrics 失败: {e}", exc_info=True)
+            return False
+        finally:
+            conn.close()
+
+    def get_ragas_overview(
+        self,
+        from_ts: Optional[str] = None,
+        to_ts: Optional[str] = None,
+        kb_id: Optional[str] = None,
+        model_version: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        聚合 RAGAS 指标概览：
+        - 返回整体平均值
+        - 并按时间桶（天）聚合，用于前端折线图。
+        """
+        conn = sqlite3.connect(self.db_path)
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
+
+        conditions = []
+        params: list[Any] = []
+        if from_ts:
+            conditions.append("created_at >= ?")
+            params.append(from_ts)
+        if to_ts:
+            conditions.append("created_at <= ?")
+            params.append(to_ts)
+        if kb_id:
+            conditions.append("kb_id = ?")
+            params.append(kb_id)
+        if model_version:
+            conditions.append("model_version = ?")
+            params.append(model_version)
+        where_clause = "WHERE " + " AND ".join(conditions) if conditions else ""
+
+        # 概览平均值
+        cursor.execute(
+            f"""
+            SELECT
+                COUNT(*) AS sample_count,
+                AVG(context_recall) AS avg_context_recall,
+                AVG(context_precision) AS avg_context_precision,
+                AVG(faithfulness) AS avg_faithfulness,
+                AVG(answer_relevance) AS avg_answer_relevance
+            FROM ragas_metrics
+            {where_clause}
+            """,
+            params,
+        )
+        overview_row = cursor.fetchone() or {}
+
+        # 按天聚合时序
+        cursor.execute(
+            f"""
+            SELECT
+                substr(created_at, 1, 10) AS day,
+                COUNT(*) AS sample_count,
+                AVG(context_recall) AS avg_context_recall,
+                AVG(context_precision) AS avg_context_precision,
+                AVG(faithfulness) AS avg_faithfulness,
+                AVG(answer_relevance) AS avg_answer_relevance
+            FROM ragas_metrics
+            {where_clause}
+            GROUP BY day
+            ORDER BY day ASC
+            """,
+            params,
+        )
+        time_series = [dict(r) for r in cursor.fetchall()]
+
+        # 按知识库聚合
+        cursor.execute(
+            f"""
+            SELECT
+                kb_id,
+                COUNT(*) AS sample_count,
+                AVG(context_recall) AS avg_context_recall,
+                AVG(context_precision) AS avg_context_precision,
+                AVG(faithfulness) AS avg_faithfulness,
+                AVG(answer_relevance) AS avg_answer_relevance
+            FROM ragas_metrics
+            {where_clause}
+            GROUP BY kb_id
+            ORDER BY sample_count DESC
+            LIMIT 50
+            """,
+            params,
+        )
+        by_kb = [dict(r) for r in cursor.fetchall()]
+
+        # 按模型版本聚合
+        cursor.execute(
+            f"""
+            SELECT
+                model_version,
+                COUNT(*) AS sample_count,
+                AVG(context_recall) AS avg_context_recall,
+                AVG(context_precision) AS avg_context_precision,
+                AVG(faithfulness) AS avg_faithfulness,
+                AVG(answer_relevance) AS avg_answer_relevance
+            FROM ragas_metrics
+            {where_clause}
+            GROUP BY model_version
+            ORDER BY sample_count DESC
+            LIMIT 50
+            """,
+            params,
+        )
+        by_model = [dict(r) for r in cursor.fetchall()]
+
+        conn.close()
+        return {
+            "overview": dict(overview_row) if isinstance(overview_row, sqlite3.Row) else overview_row,
+            "time_series": time_series,
+            "by_kb": by_kb,
+            "by_model": by_model,
+        }
+
+    def list_ragas_samples(
+        self,
+        kb_id: Optional[str] = None,
+        model_version: Optional[str] = None,
+        metric: str = "faithfulness",
+        order: str = "asc",
+        limit: int = 50,
+    ) -> List[Dict[str, Any]]:
+        """
+        返回若干条样本，用于前端下钻：
+        - metric: 用哪一个指标排序（例如 faithfulness / context_recall）
+        - order: asc | desc
+        """
+        conn = sqlite3.connect(self.db_path)
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
+
+        if metric not in {"faithfulness", "context_recall", "context_precision", "answer_relevance"}:
+            metric = "faithfulness"
+        order_sql = "ASC" if order.lower() == "asc" else "DESC"
+
+        conditions = []
+        params: list[Any] = []
+        if kb_id:
+            conditions.append("kb_id = ?")
+            params.append(kb_id)
+        if model_version:
+            conditions.append("model_version = ?")
+            params.append(model_version)
+        where_clause = "WHERE " + " AND ".join(conditions) if conditions else ""
+
+        cursor.execute(
+            f"""
+            SELECT
+                eval_id, request_id, session_id, msg_id, user_id,
+                kb_id, model_version, question, answer, contexts_json,
+                context_recall, context_precision, faithfulness, answer_relevance,
+                created_at
+            FROM ragas_metrics
+            {where_clause}
+            ORDER BY {metric} {order_sql}
+            LIMIT ?
+            """,
+            (*params, limit),
+        )
+        rows = cursor.fetchall()
+        conn.close()
+        return [dict(r) for r in rows]
 

@@ -32,6 +32,20 @@ if str(project_root) not in sys.path:
 # 切换到项目根目录（这样相对路径可以正常工作）
 os.chdir(project_root)
 
+# 加载 .env（统一环境变量入口：LLM/Embedding/OpenAI 等）
+try:
+    from dotenv import load_dotenv  # type: ignore
+
+    load_dotenv(project_root / ".env", override=False)
+
+    # 兼容本项目的命名：LLM_API_KEY -> OPENAI_API_KEY（供 RAGAS/openai SDK 使用）
+    if not os.getenv("OPENAI_API_KEY") and os.getenv("LLM_API_KEY"):
+        os.environ["OPENAI_API_KEY"] = os.getenv("LLM_API_KEY", "")
+    if not os.getenv("OPENAI_BASE_URL") and os.getenv("LLM_BASE_URL"):
+        os.environ["OPENAI_BASE_URL"] = os.getenv("LLM_BASE_URL", "")
+except Exception as e:
+    logging.getLogger(__name__).warning(f"加载 .env 失败（可忽略）: {e}")
+
 import uvicorn
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -44,11 +58,14 @@ if str(backend_dir) not in sys.path:
 from ask import router as ask_router
 from sessions import router as sessions_router
 from auth import router as auth_router
+from hitl import router as hitl_router
+from kb_processor import router as kb_router
+from monitoring import router as monitoring_router
 
 # 创建 FastAPI 应用
 app = FastAPI(
-    title="企业智能助手 API",
-    description="企业内部智能查询助手后端 API",
+    title="智能问诊助手 API",
+    description="企业级医疗问诊与导诊助手后端 API（非诊断、非处方）",
     version="1.0.0"
 )
 
@@ -65,13 +82,16 @@ app.add_middleware(
 app.include_router(ask_router)
 app.include_router(sessions_router)
 app.include_router(auth_router)
+app.include_router(hitl_router)
+app.include_router(kb_router)
+app.include_router(monitoring_router)
 
 
 @app.get("/")
 async def root():
     """根路径"""
     return {
-        "message": "企业智能助手 API",
+        "message": "智能问诊助手 API",
         "version": "1.0.0",
         "docs": "/docs",
         "status": "running"

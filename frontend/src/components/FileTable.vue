@@ -2,12 +2,8 @@
   <div class="file-table-container">
     <div class="table-header">
       <div class="table-actions">
-        <button
-          v-if="selectedFiles.length > 0"
-          class="action-button delete-button"
-          @click="handleBatchDelete"
-        >
-          删除选中 ({{ selectedFiles.length }})
+        <button class="action-button refresh-button" @click="emit('refresh')">
+          刷新
         </button>
       </div>
     </div>
@@ -16,13 +12,7 @@
       <table class="file-table">
         <thead>
           <tr>
-            <th class="checkbox-col">
-              <input
-                type="checkbox"
-                :checked="allSelected"
-                @change="toggleSelectAll"
-              />
-            </th>
+            <th class="checkbox-col"></th>
             <th class="name-col">文件名</th>
             <th class="type-col">文件类型</th>
             <th class="size-col">文件大小</th>
@@ -33,42 +23,33 @@
         </thead>
         <tbody>
           <tr
-            v-for="file in files"
-            :key="file.file_id"
+            v-for="job in jobs"
+            :key="job.job_id"
             class="table-row"
-            :class="{ selected: selectedFiles.includes(file.file_id) }"
           >
             <td class="checkbox-col">
-              <input
-                type="checkbox"
-                :checked="selectedFiles.includes(file.file_id)"
-                @change="toggleSelect(file.file_id)"
-              />
+              <!-- 预留批量操作，当前不选中 -->
             </td>
             <td class="name-col">
               <div class="file-name-cell">
-                <span class="file-icon">{{ getFileIcon(file.file_type) }}</span>
-                <span class="file-name">{{ file.file_name }}</span>
+                <span class="file-icon">📄</span>
+                <span class="file-name">{{ job.file_name }}</span>
               </div>
             </td>
-            <td class="type-col">{{ file.file_type }}</td>
-            <td class="size-col">{{ formatFileSize(file.size) }}</td>
-            <td class="time-col">{{ formatTime(file.upload_time) }}</td>
+            <td class="type-col">{{ job.source_type }}</td>
+            <td class="size-col">-</td>
+            <td class="time-col">{{ formatTime(job.created_at) }}</td>
             <td class="status-col">
-              <FileStatusTag :file="file" />
+              <span
+                class="status-tag"
+                :class="job.status"
+              >
+                {{ renderStatus(job.status) }}
+              </span>
             </td>
             <td class="action-col">
               <div class="action-buttons">
-                <button class="action-btn view-btn" @click="handleView(file)">查看</button>
-                <button class="action-btn delete-btn" @click="handleDelete(file)">删除</button>
-                <button
-                  v-if="file.status === 'failed'"
-                  class="action-btn retry-btn"
-                  @click="handleRetry(file)"
-                >
-                  重试
-                </button>
-                <button class="action-btn more-btn">⋯</button>
+                <button class="action-btn view-btn" @click="handleView(job)">详情</button>
               </div>
             </td>
           </tr>
@@ -76,177 +57,30 @@
       </table>
     </div>
 
-    <div v-if="files.length === 0 && !loading" class="empty-state">
-      <p>暂无文件</p>
+    <div v-if="jobs.length === 0 && !loading" class="empty-state">
+      <p>暂无任务</p>
     </div>
 
     <div v-if="loading" class="loading-state">
       <p>加载中...</p>
     </div>
 
-    <div v-if="total > 0" class="pagination">
-      <div class="pagination-info">
-        显示 {{ (currentPage - 1) * pageSize + 1 }}-{{ Math.min(currentPage * pageSize, total) }} 条 / 共 {{ total }} 条
-      </div>
-      <div class="pagination-controls">
-        <button
-          class="page-btn"
-          :disabled="currentPage === 1"
-          @click="handlePageChange(currentPage - 1)"
-        >
-          ‹
-        </button>
-        <button
-          v-for="page in visiblePages"
-          :key="page"
-          class="page-btn"
-          :class="{ active: page === currentPage }"
-          @click="handlePageChange(page)"
-        >
-          {{ page }}
-        </button>
-        <button
-          class="page-btn"
-          :disabled="currentPage >= totalPages"
-          @click="handlePageChange(currentPage + 1)"
-        >
-          ›
-        </button>
-        <select v-model="localPageSize" @change="handlePageSizeChange" class="page-size-select">
-          <option :value="10">10 / 页</option>
-          <option :value="20">20 / 页</option>
-          <option :value="50">50 / 页</option>
-        </select>
-      </div>
-    </div>
+    <!-- 任务量通常不会太多，暂不分页，后续如有需要再扩展 -->
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
-import type { FileItem } from '../types/knowledge'
-import { useKnowledgeStore } from '../stores/knowledge'
-import FileStatusTag from './FileStatusTag.vue'
+import type { IngestJob } from '../api/knowledge'
 
 const props = defineProps<{
-  files: FileItem[]
+  jobs: IngestJob[]
   loading: boolean
-  currentPage: number
-  pageSize: number
-  total: number
 }>()
 
 const emit = defineEmits<{
-  (e: 'page-change', page: number): void
-  (e: 'page-size-change', size: number): void
-  (e: 'delete', file: FileItem): void
-  (e: 'retry', file: FileItem): void
-  (e: 'view', file: FileItem): void
+  (e: 'refresh'): void
+  (e: 'view', job: IngestJob): void
 }>()
-
-const knowledgeStore = useKnowledgeStore()
-const selectedFiles = ref<string[]>([])
-const localPageSize = ref(props.pageSize)
-
-const allSelected = computed(() => {
-  return props.files.length > 0 && selectedFiles.value.length === props.files.length
-})
-
-const totalPages = computed(() => Math.ceil(props.total / props.pageSize))
-
-const visiblePages = computed(() => {
-  const pages: number[] = []
-  const maxVisible = 5
-  let start = Math.max(1, props.currentPage - 2)
-  let end = Math.min(totalPages.value, start + maxVisible - 1)
-  if (end - start < maxVisible - 1) {
-    start = Math.max(1, end - maxVisible + 1)
-  }
-  for (let i = start; i <= end; i++) {
-    pages.push(i)
-  }
-  return pages
-})
-
-watch(() => props.pageSize, (newSize) => {
-  localPageSize.value = newSize
-})
-
-function toggleSelectAll() {
-  if (allSelected.value) {
-    selectedFiles.value = []
-  } else {
-    selectedFiles.value = props.files.map(f => f.file_id)
-  }
-}
-
-function toggleSelect(fileId: string) {
-  const index = selectedFiles.value.indexOf(fileId)
-  if (index >= 0) {
-    selectedFiles.value.splice(index, 1)
-  } else {
-    selectedFiles.value.push(fileId)
-  }
-}
-
-async function handleBatchDelete() {
-  if (!confirm(`确定要删除选中的 ${selectedFiles.value.length} 个文件吗？`)) {
-    return
-  }
-  
-  for (const fileId of selectedFiles.value) {
-    try {
-      await knowledgeStore.deleteFile(fileId)
-    } catch (error) {
-      console.error('删除文件失败:', error)
-    }
-  }
-  selectedFiles.value = []
-}
-
-function handleDelete(file: FileItem) {
-  if (!confirm(`确定要删除文件 "${file.file_name}" 吗？`)) {
-    return
-  }
-  emit('delete', file)
-}
-
-function handleRetry(file: FileItem) {
-  emit('retry', file)
-}
-
-function handleView(file: FileItem) {
-  emit('view', file)
-}
-
-function handlePageChange(page: number) {
-  emit('page-change', page)
-}
-
-function handlePageSizeChange() {
-  emit('page-size-change', localPageSize.value)
-}
-
-function getFileIcon(fileType: string): string {
-  const iconMap: Record<string, string> = {
-    '.docx': 'W',
-    '.pdf': 'P',
-    '.csv': 'G',
-    '.json': 'U',
-    '.md': 'M',
-    '.txt': 'T',
-    '.xlsx': 'X',
-    '.xls': 'X',
-  }
-  return iconMap[fileType.toLowerCase()] || '📄'
-}
-
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return bytes + ' B'
-  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB'
-  if (bytes < 1024 * 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + ' MB'
-  return (bytes / (1024 * 1024 * 1024)).toFixed(1) + ' GB'
-}
 
 function formatTime(timeStr: string): string {
   const date = new Date(timeStr)
@@ -256,6 +90,25 @@ function formatTime(timeStr: string): string {
   const hours = String(date.getHours()).padStart(2, '0')
   const minutes = String(date.getMinutes()).padStart(2, '0')
   return `${year}-${month}-${day} ${hours}:${minutes}`
+}
+
+function renderStatus(status: IngestJob['status']): string {
+  switch (status) {
+    case 'pending':
+      return '待处理'
+    case 'running':
+      return '处理中'
+    case 'succeeded':
+      return '已完成'
+    case 'failed':
+      return '失败'
+    default:
+      return status
+  }
+}
+
+function handleView(job: IngestJob) {
+  emit('view', job)
 }
 </script>
 

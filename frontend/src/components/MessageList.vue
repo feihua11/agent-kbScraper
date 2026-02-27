@@ -22,7 +22,23 @@
           {{ message.content }}
         </div>
         <div v-else class="assistant-bubble">
+          <div class="assistant-header">
+            <span
+              v-if="getRiskLevel(message)"
+              :class="['risk-badge', getRiskLevel(message)]"
+            >
+              风险：{{ getRiskLevel(message) === 'low' ? '低' : getRiskLevel(message) === 'medium' ? '中' : '高' }}
+            </span>
+          </div>
           <div class="markdown-content" v-html="renderMarkdown(message.content)"></div>
+          <ClarifyForm
+            v-if="isClarified(message)"
+            :clarify-slots="getClarifySlots(message)"
+            :question="getClarifyQuestion(message)"
+          />
+          <template v-for="hid in getHitlIds(message)" :key="hid">
+            <HitlCard v-if="hid" :hitl-id="hid" />
+          </template>
           <div v-if="(message.meta?.citations && message.meta.citations.length > 0) || (message.citations && message.citations.length > 0)" class="citations">
             <div class="citations-title">引用：</div>
             <div class="citations-list">
@@ -60,6 +76,8 @@
 import { computed } from 'vue'
 import { useChatStore } from '../stores/chat'
 import { marked } from 'marked'
+import ClarifyForm from './ClarifyForm.vue'
+import HitlCard from './HitlCard.vue'
 
 const chatStore = useChatStore()
 
@@ -72,6 +90,43 @@ marked.setOptions({
 function renderMarkdown(text) {
   if (!text) return ''
   return marked.parse(text)
+}
+
+function getDebug(message) {
+  return (message.meta && message.meta.debug) || null
+}
+
+function isClarified(message) {
+  const debug = getDebug(message)
+  if (!debug) return false
+  const style = debug.answer_style || ''
+  const status = debug.status || ''
+  const slots = debug.clarify_slots || []
+  return (style === 'clarify' || status === 'clarified') && slots.length > 0
+}
+
+function getClarifySlots(message) {
+  const debug = getDebug(message)
+  return (debug && debug.clarify_slots) || []
+}
+
+function getClarifyQuestion(message) {
+  const debug = getDebug(message)
+  return (debug && debug.clarification_question) || ''
+}
+
+function getHitlIds(message) {
+  const debug = getDebug(message)
+  if (!debug) return []
+  if (debug.hitl_ids && Array.isArray(debug.hitl_ids)) return debug.hitl_ids
+  if (debug.hitl_id) return [debug.hitl_id]
+  return []
+}
+
+function getRiskLevel(message) {
+  const debug = getDebug(message)
+  const verifier = (debug && debug.metrics && debug.metrics.verifier) || null
+  return (verifier && verifier.risk_level) || null
 }
 
 function scrollToCitation(citationId) {
@@ -171,6 +226,32 @@ function scrollToCitation(citationId) {
   border-radius: 8px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
   max-width: 90%;
+}
+
+.assistant-header {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 4px;
+}
+
+.risk-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  color: #fff;
+}
+
+.risk-badge.low {
+  background: #52c41a;
+}
+
+.risk-badge.medium {
+  background: #faad14;
+}
+
+.risk-badge.high {
+  background: #ff4d4f;
 }
 
 .markdown-content {

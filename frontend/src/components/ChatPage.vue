@@ -11,6 +11,7 @@
         <div v-else class="loading-placeholder">加载中...</div>
       </div>
       <div class="chat-main">
+        <PatientCard />
         <MessageList />
         <Composer />
       </div>
@@ -28,6 +29,7 @@ import SessionSidebar from './SessionSidebar.vue'
 import MessageList from './MessageList.vue'
 import Composer from './Composer.vue'
 import EvidencePanel from './EvidencePanel.vue'
+import PatientCard from './PatientCard.vue'
 import { useChatStore } from '../stores/chat'
 
 const mounted = ref(false)

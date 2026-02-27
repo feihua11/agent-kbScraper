@@ -12,7 +12,7 @@
       <span class="menu-icon">📊</span>
       <span class="menu-text">理论回溯</span>
     </div>
-    <div class="menu-item" :class="{ active: currentRoute === '/monitor' }" @click="navigate('/monitor')">
+    <div class="menu-item" :class="{ active: currentRoute === '/monitoring' }" @click="navigate('/monitoring')">
       <span class="menu-icon">📈</span>
       <span class="menu-text">系统监控</span>
     </div>

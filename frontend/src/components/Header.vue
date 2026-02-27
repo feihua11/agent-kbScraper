@@ -1,10 +1,28 @@
 <template>
   <div class="header">
     <div class="header-content">
-      <h1 class="header-title">企业智能助手</h1>
+      <h1 class="header-title">智能问诊助手</h1>
       <div class="header-actions">
-        <span class="header-subtitle">Enterprise Intelligent Assistant</span>
-        
+        <span class="header-subtitle">Medical Triage & Guidance Assistant</span>
+
+        <!-- 顶部导航：在任意页面都可以在聊天 / 知识管理之间切换 -->
+        <div class="header-nav" v-if="authStore.user">
+          <span
+            class="nav-link"
+            :class="{ active: currentPath.startsWith('/chat') }"
+            @click="goTo('/chat')"
+          >
+            聊天助手
+          </span>
+          <span
+            class="nav-link"
+            :class="{ active: currentPath.startsWith('/knowledge') }"
+            @click="goTo('/knowledge')"
+          >
+            知识管理
+          </span>
+        </div>
+
         <!-- 用户信息区域 -->
         <div v-if="authStore.user" class="user-info">
           <el-dropdown trigger="click" @command="handleCommand">
@@ -50,13 +68,17 @@
 </template>
 
 <script setup>
-import { useRouter } from 'vue-router'
+import { computed } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowDown, SwitchButton } from '@element-plus/icons-vue'
 
 const router = useRouter()
 const authStore = useAuthStore()
+const route = useRoute()
+
+const currentPath = computed(() => route.path)
 
 // 获取用户名字首字母作为头像
 function getUserInitials(username) {
@@ -106,6 +128,12 @@ async function handleCommand(command) {
 function goToLogin() {
   router.push('/login')
 }
+
+function goTo(path) {
+  if (route.path !== path) {
+    router.push(path)
+  }
+}
 </script>
 
 <style scoped>
@@ -137,6 +165,34 @@ function goToLogin() {
   display: flex;
   align-items: center;
   gap: 16px;
+}
+
+.header-nav {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: 16px;
+  padding-left: 16px;
+  border-left: 1px solid rgba(255, 255, 255, 0.3);
+}
+
+.nav-link {
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.85);
+  cursor: pointer;
+  padding: 4px 10px;
+  border-radius: 16px;
+  transition: background-color 0.2s, color 0.2s;
+}
+
+.nav-link:hover {
+  background-color: rgba(255, 255, 255, 0.18);
+}
+
+.nav-link.active {
+  background-color: #ffffff;
+  color: #1890ff;
+  font-weight: 500;
 }
 
 .header-subtitle {

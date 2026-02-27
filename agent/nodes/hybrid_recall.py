@@ -12,6 +12,10 @@ logger = logging.getLogger(__name__)
 
 def make_hybrid_recall_node(hybrid_service: HybridRecallService):
     def node(state: Dict[str, Any]) -> Dict[str, Any]:
+        # 前置节点已完成回答/澄清时直接跳过
+        if state.get("status") in ("answered", "clarified") and state.get("final_answer"):
+            return state
+
         q = (state.get("user_query") or "").strip()
         rewrites: List[str] = state.get("rewrites") or []
 

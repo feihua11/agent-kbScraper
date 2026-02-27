@@ -30,13 +30,16 @@ from kb_scraper.store.milvus_store import MilvusVectorStore
 from kb_scraper.llm.embeddings import EmbeddingClient
 
 from .state import AgentState
+from .nodes.input_safety_gate import make_input_safety_gate_node
+from .nodes.clinical_clarify import make_clinical_clarify_node
 from .nodes.router import make_router_node
 from .nodes.rewrite import make_rewrite_node
 from .nodes.graph_hint import make_graph_hint_node
 from .nodes.hybrid_recall import make_hybrid_recall_node
 from .nodes.rerank import make_rerank_node
-from .nodes.verifier import make_verifier_node
-from .nodes.answer import make_answer_node
+from .nodes.medical_verifier import make_medical_verifier_node
+from .nodes.medical_answer import make_medical_answer_node
+from .nodes.hitl_escalation import make_hitl_escalation_node
 from .nodes.audit import make_audit_node
 
 logger = logging.getLogger(__name__)
@@ -131,13 +134,16 @@ def build_agent_graph(config: Dict[str, Any], db_store: DatabaseStore):
 
     # ========== 创建 LangGraph 节点函数 ==========
     # 每个节点函数接收并返回 AgentState（以 dict 形式传递）
+    safety_node = make_input_safety_gate_node(config=config)  # 输入安全与红旗筛查
+    clinical_node = make_clinical_clarify_node()  # 结构化问诊槽位采集
     router_node = make_router_node(config=config, db_store=db_store)  # 路由节点：识别意图
     rewrite_node = make_rewrite_node(config=config, db_store=db_store)  # 查询重写节点：扩展查询
     graph_hint_node = make_graph_hint_node(config=config, db_store=db_store, neo4j_driver=None)  # 图谱提示节点：获取相关实体
     recall_node = make_hybrid_recall_node(hybrid_service=hybrid_service)  # 混合检索节点：检索候选知识
     rerank_node = make_rerank_node(reranker=reranker)  # 重排序节点：精排结果
-    verifier_node = make_verifier_node()  # 验证节点：验证答案质量
-    answer_node = make_answer_node(config=config, db_store=db_store)  # 答案生成节点：生成最终答案
+    verifier_node = make_medical_verifier_node(config=config)  # 医疗验证节点：证据与安全校验
+    hitl_node = make_hitl_escalation_node()  # HITL 升级节点
+    answer_node = make_medical_answer_node(config=config, db_store=db_store)  # 医疗答案生成节点
     audit_node = make_audit_node(db_store=db_store)  # 审计节点：记录日志
 
     def _wrap(fn):
@@ -166,25 +172,31 @@ def build_agent_graph(config: Dict[str, Any], db_store: DatabaseStore):
     builder = StateGraph(dict)  # 创建状态图，使用 dict 作为状态类型
     
     # 添加所有节点
+    builder.add_node("input_safety_gate", _wrap(safety_node))
+    builder.add_node("clinical_clarify", _wrap(clinical_node))
     builder.add_node("router", _wrap(router_node))
     builder.add_node("rewrite", _wrap(rewrite_node))
     builder.add_node("graph_hint", _wrap(graph_hint_node))
     builder.add_node("hybrid_recall", _wrap(recall_node))
     builder.add_node("rerank", _wrap(rerank_node))
     builder.add_node("verifier", _wrap(verifier_node))
+    builder.add_node("hitl_escalation", _wrap(hitl_node))
     builder.add_node("answer", _wrap(answer_node))
     builder.add_node("audit", _wrap(audit_node))
 
     # 设置入口点（工作流从这里开始）
-    builder.set_entry_point("router")
+    builder.set_entry_point("input_safety_gate")
     
     # 添加边（定义节点之间的执行顺序）
+    builder.add_edge("input_safety_gate", "clinical_clarify")  # 输入安全 -> 结构化问诊
+    builder.add_edge("clinical_clarify", "router")  # 结构化问诊 -> 路由
     builder.add_edge("router", "rewrite")  # 路由 -> 查询重写
     builder.add_edge("rewrite", "graph_hint")  # 查询重写 -> 图谱提示
     builder.add_edge("graph_hint", "hybrid_recall")  # 图谱提示 -> 混合检索
     builder.add_edge("hybrid_recall", "rerank")  # 混合检索 -> 重排序
     builder.add_edge("rerank", "verifier")  # 重排序 -> 验证
-    builder.add_edge("verifier", "answer")  # 验证 -> 答案生成
+    builder.add_edge("verifier", "hitl_escalation")  # 验证 -> HITL 升级
+    builder.add_edge("hitl_escalation", "answer")  # HITL 升级 -> 答案生成
     builder.add_edge("answer", "audit")  # 答案生成 -> 审计
     builder.add_edge("audit", END)  # 审计 -> 结束
 
@@ -198,7 +210,9 @@ def run_agent_once(
     user_id: str | None = None,
     dept: str | None = None,
     debug: bool = False,
-    **kwargs  # 支持传入context等额外参数
+    context: Dict[str, Any] | None = None,
+    slots: Dict[str, Any] | None = None,
+    **kwargs,
 ) -> AgentState:
     """
     执行一次完整的 Agent 问答流程
@@ -248,15 +262,13 @@ def run_agent_once(
     # ========== 创建初始状态 ==========
     req_id = uuid.uuid4().hex[:8]  # 生成请求 ID（8 位十六进制）
     
-    # 支持从参数传入context（用于会话记忆）
-    context = kwargs.get("context") if "context" in kwargs else None
-    
     base_state = AgentState(
         request_id=req_id,
         user_query=query,
         user_id=user_id,
         dept=dept,
         context=context,  # 上下文信息（可用于多轮对话）
+        slots=slots or {},
     )
 
     # ========== 可观测性追踪 ==========

@@ -20,6 +20,8 @@ export const useChatStore = defineStore('chat', () => {
   const messages = ref([])
   const loading = ref(false)
   const activeAnswerMeta = ref(null)
+  // 全局问诊槽位（Patient Card 使用）
+  const slots = ref<Record<string, any>>({})
 
   // 计算属性
   const activeSession = computed(() => {
@@ -121,15 +123,53 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
-  async function sendMessage(query) {
+  async function sendMessage(query, extraSlots?: Record<string, any>) {
+    // ========== 会话标题自动命名 ==========
+    // 规则：
+    // - 如果是新会话（还没有 activeSessionId），创建会话时直接用首条消息摘要作为标题
+    // - 如果是已存在且标题为默认“新会话”且当前没有历史消息，则在首条消息发送时重命名
+    const makeTitleFromQuery = (text: string) => {
+      const trimmed = (text || '').trim()
+      if (!trimmed) return '新会话'
+      return trimmed.length > 30 ? trimmed.slice(0, 30) : trimmed
+    }
+
     if (!activeSessionId.value) {
-      // 如果没有活动会话，创建新会话
-      await createNewSession()
+      // 没有活动会话：以首条消息内容作为标题创建新会话
+      const title = makeTitleFromQuery(query)
+      await createNewSession(title)
+    } else if (messages.value.length === 0) {
+      // 已存在会话但尚无消息：如果标题还是默认“新会话”，则用首条消息重命名
+      const current = activeSession.value
+      const title = makeTitleFromQuery(query)
+      if (current && (!current.title || current.title === '新会话')) {
+        try {
+          await renameSession(current.session_id, title)
+          // 本地 sessions 列表同步更新标题，避免等待后端刷新
+          const idx = sessions.value.findIndex(s => s.session_id === current.session_id)
+          if (idx !== -1) {
+            sessions.value[idx] = {
+              ...sessions.value[idx],
+              title
+            }
+          }
+        } catch (e) {
+          console.error('自动重命名会话失败:', e)
+        }
+      }
     }
 
     const sessionId = activeSessionId.value
     loading.value = true
     activeAnswerMeta.value = null
+
+    // 合并 slots（前端 PatientCard / ClarifyForm 填写的结构化信息）
+    if (extraSlots && Object.keys(extraSlots).length > 0) {
+      slots.value = {
+        ...slots.value,
+        ...extraSlots
+      }
+    }
 
     // 添加用户消息
     const userMessage = {
@@ -158,6 +198,7 @@ export const useChatStore = defineStore('chat', () => {
         sessionId,
         mode: 'auto',
         debug: true,
+        slots: slots.value,
         onMeta: (data) => {
           try {
             const meta = JSON.parse(data)
@@ -235,6 +276,10 @@ export const useChatStore = defineStore('chat', () => {
     return eventSource
   }
 
+  function setSlots(newSlots: Record<string, any>) {
+    slots.value = { ...newSlots }
+  }
+
   function setActiveAnswerMeta(meta) {
     activeAnswerMeta.value = meta
   }
@@ -246,6 +291,7 @@ export const useChatStore = defineStore('chat', () => {
     messages,
     loading,
     activeAnswerMeta,
+    slots,
     // Computed
     activeSession,
     // Actions
@@ -256,6 +302,7 @@ export const useChatStore = defineStore('chat', () => {
     clearSessionMessages,
     loadMessages,
     sendMessage,
+    setSlots,
     setActiveAnswerMeta
   }
 })

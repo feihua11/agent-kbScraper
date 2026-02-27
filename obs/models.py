@@ -18,6 +18,11 @@ class RequestTrace(BaseModel):
     verification_status: Optional[str] = None
     clarification_question: Optional[str] = None
 
+    # HITL
+    hitl_triggered: bool = False
+    hitl_reason_code: Optional[str] = None
+    hitl_id: Optional[str] = None
+
     # Rewrite
     rewrites: List[str] = Field(default_factory=list)
     entities: List[Dict[str, Any]] = Field(default_factory=list)

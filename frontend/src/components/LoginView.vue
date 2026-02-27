@@ -1,7 +1,7 @@
 <template>
   <div class="login-container">
     <div class="login-box">
-      <h1 class="title">企业智能助手</h1>
+      <h1 class="title">智能问诊助手</h1>
       <el-form
         :model="form"
         :rules="rules"

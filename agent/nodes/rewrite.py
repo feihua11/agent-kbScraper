@@ -79,6 +79,10 @@ def make_rewrite_node(config: Dict[str, Any], db_store: DatabaseStore):
         Returns:
             更新后的 AgentState 字典（包含 rewrites、entities、metrics 等字段）
         """
+        # 如果前置节点已经给出了最终回答/澄清，直接透传
+        if state.get("status") in ("answered", "clarified") and state.get("final_answer"):
+            return state
+
         # ========== 提取用户查询 ==========
         q = (state.get("user_query") or "").strip()
         

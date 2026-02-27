@@ -614,7 +614,7 @@ class DatabaseStore:
         status: str,
         error: Optional[Dict[str, Any]] = None,
     ) -> bool:
-        """写入 agent_audit_log（企业级可审计）。"""
+        """写入 agent_audit_log（可审计）。"""
         try:
             conn = sqlite3.connect(self.db_path)
             cursor = conn.cursor()

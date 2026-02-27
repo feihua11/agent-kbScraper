@@ -63,7 +63,7 @@ const emit = defineEmits<{
   (e: 'uploaded'): void
 }>()
 
-const knowledgeStore = useKnowledgeStore()
+  const knowledgeStore = useKnowledgeStore()
 const fileInput = ref<HTMLInputElement | null>(null)
 const isDragOver = ref(false)
 
@@ -105,14 +105,14 @@ function handleDrop(event: DragEvent) {
 
 async function handleFiles(files: File[]) {
   // 过滤支持的文件类型
-  const allowedTypes = ['.docx', '.pdf', '.csv', '.json', '.md', '.txt']
+    const allowedTypes = ['.md', '.txt'] // 当前后端实现仅支持 txt/md
   const validFiles = files.filter(file => {
     const ext = '.' + file.name.split('.').pop()?.toLowerCase()
     return allowedTypes.includes(ext)
   })
 
   if (validFiles.length === 0) {
-    alert('不支持的文件类型。支持的类型: docx, pdf, csv, json, md, txt')
+    alert('不支持的文件类型。当前仅支持: md, txt')
     return
   }
 
@@ -145,15 +145,15 @@ async function uploadSingleFile(file: File) {
     // 上传文件
     uploadingFile.progressPercent = 50
     uploadingFile.statusText = '上传中...'
-    
-    const response = await knowledgeAPI.uploadFile(file)
-    
+
+    const response = await knowledgeAPI.uploadKnowledgeFile(file)
+
     uploadingFile.progressPercent = 100
-    uploadingFile.statusText = '上传成功，处理中...'
-    
-    // 轮询文件状态
-    pollFileStatus(response.file_id, uploadingFile)
-    
+    uploadingFile.statusText = '上传成功，正在刷新任务列表...'
+
+    // 等待任务列表刷新，避免界面显示「0 个任务」
+    await knowledgeStore.fetchJobs()
+    uploadingFile.statusText = `上传成功，任务已创建（${response.job_id}）`
     emit('uploaded')
   } catch (error) {
     uploadingFile.statusText = '上传失败: ' + (error as Error).message
@@ -162,56 +162,7 @@ async function uploadSingleFile(file: File) {
   }
 }
 
-async function pollFileStatus(fileId: string, uploadingFile: UploadingFile) {
-  const maxAttempts = 60 // 最多轮询 60 次（5分钟）
-  let attempts = 0
-
-  const interval = setInterval(async () => {
-    attempts++
-    try {
-      const detail = await knowledgeAPI.getFileDetail(fileId)
-      
-      if (detail.status === 'processed') {
-        uploadingFile.statusText = '处理完成'
-        uploadingFile.progressPercent = 100
-        clearInterval(interval)
-        // 3秒后移除
-        setTimeout(() => {
-          const index = uploadingFiles.value.findIndex(f => f.id === uploadingFile.id)
-          if (index !== -1) {
-            uploadingFiles.value.splice(index, 1)
-          }
-        }, 3000)
-      } else if (detail.status === 'failed') {
-        uploadingFile.statusText = '处理失败: ' + (detail.error_message || '未知错误')
-        uploadingFile.progressPercent = undefined
-        clearInterval(interval)
-      } else if (detail.status === 'processing') {
-        uploadingFile.statusText = getStatusText(detail.progress_stage) || '处理中...'
-        uploadingFile.progressPercent = detail.progress_percent || 50
-      }
-    } catch (error) {
-      console.error('获取文件状态失败:', error)
-    }
-
-    if (attempts >= maxAttempts) {
-      clearInterval(interval)
-      uploadingFile.statusText = '处理超时'
-    }
-  }, 5000) // 每5秒轮询一次
-}
-
-function getStatusText(stage?: string): string {
-  const stageMap: Record<string, string> = {
-    uploading: '上传中',
-    extracting: '提取中',
-    generalizing: '泛化中',
-    embedding: '向量化中',
-    indexing: '索引中',
-    done: '已完成'
-  }
-  return stageMap[stage || ''] || '处理中...'
-}
+// 旧的针对 /files 接口的轮询逻辑暂时移除，后续可根据 /api/kb/jobs 需要再扩展
 </script>
 
 <style scoped>

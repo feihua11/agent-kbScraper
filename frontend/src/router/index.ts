@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import ChatPage from '../components/ChatPage.vue'
 import KnowledgePage from '../components/KnowledgePage.vue'
+import SystemMonitoring from '../components/SystemMonitoring.vue'
 import LoginView from '../components/LoginView.vue'
 import { useAuthStore } from '../stores/auth'
 
@@ -31,6 +32,12 @@ const routes = [
     path: '/knowledge',
     name: 'Knowledge',
     component: KnowledgePage,
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/monitoring',
+    name: 'Monitoring',
+    component: SystemMonitoring,
     meta: { requiresAuth: true }
   }
 ]

@@ -13,6 +13,7 @@ export function askStream(query, options = {}) {
     sessionId,
     mode = 'auto',
     debug = false,
+    slots,
     onMeta,
     onDelta,
     onCitations,
@@ -29,6 +30,13 @@ export function askStream(query, options = {}) {
   })
 
   if (sessionId) params.append('session_id', sessionId)
+  if (slots && Object.keys(slots).length > 0) {
+    try {
+      params.append('slots', encodeURIComponent(JSON.stringify(slots)))
+    } catch (e) {
+      console.warn('序列化 slots 失败，将忽略 slots 参数', e)
+    }
+  }
 
   // SSE需要手动添加token（EventSource不支持自定义header）
   const token = getAuthToken()

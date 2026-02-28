@@ -86,15 +86,12 @@ def process_file_background(file_id: str, project_root: Path):
         
         # 1. Chunk + Extract (生成知识单元)
         from kb_scraper.pipeline.pipeline import Pipeline
-        from kb_scraper.pipeline.chunker import Chunker
+        from kb_scraper.pipeline.chunker import create_chunker_from_config
         from kb_scraper.pipeline.extractor import Extractor
         from kb_scraper.llm.client import DummyLLMClient
-        
+
         llm_client = DummyLLMClient()  # TODO: 可以替换为真实 LLM
-        chunker = Chunker(
-            chunk_size=config.get('pipeline', {}).get('chunk_size', 1000),
-            chunk_overlap=config.get('pipeline', {}).get('chunk_overlap', 200)
-        )
+        chunker = create_chunker_from_config(config)
         extractor = Extractor(llm_client=llm_client)
         pipeline = Pipeline(chunker=chunker, extractor=extractor)
         
@@ -561,7 +558,7 @@ def process_single_raw_item(raw_id: str, config: Dict[str, Any]) -> None:
     6) 同步到 Neo4j 图谱（如启用）
     """
     import time
-    from kb_scraper.pipeline.chunker import Chunker
+    from kb_scraper.pipeline.chunker import create_chunker_from_config
     from kb_scraper.pipeline.extractor import Extractor
     from kb_scraper.pipeline.pipeline import Pipeline
     from kb_scraper.llm.client import DummyLLMClient
@@ -577,12 +574,10 @@ def process_single_raw_item(raw_id: str, config: Dict[str, Any]) -> None:
     logger.info(f"[Ingest] 开始处理 RawItem {raw_id} - {raw_item.title}")
 
     pipeline_cfg = config.get("pipeline", {}) or {}
-    chunk_size = int(pipeline_cfg.get("chunk_size", 1000))
-    chunk_overlap = int(pipeline_cfg.get("chunk_overlap", 200))
 
-    # 1) 分块
+    # 1) 分块（按配置使用固定长度或递归语义切分）
     t_chunk = time.perf_counter()
-    chunker = Chunker(chunk_size=chunk_size, chunk_overlap=chunk_overlap)
+    chunker = create_chunker_from_config(config)
     chunk_texts = chunker.chunk(raw_item)
     chunks: list[ChunkModel] = []
     for idx, text in enumerate(chunk_texts):

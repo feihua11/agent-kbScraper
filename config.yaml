@@ -30,8 +30,14 @@ connector:
 
 # Pipeline 配置
 pipeline:
-  chunk_size: 1000      # 分块大小（字符数）
+  chunk_size: 1000      # 分块大小（字符数）/ 递归语义时的单块上限
   chunk_overlap: 200    # 块重叠大小（字符数）
+  # 分块模式：fixed（固定长度+重叠）| recursive_semantic（递归语义切分）
+  chunk_mode: recursive_semantic
+  # 递归语义切分时的最小块长，过短块会与下一块合并；0 表示不合并
+  min_chunk_size: 0
+  # 自定义分隔符（可选）；不填则使用默认：段落→行→句→词→字符
+  # separators: ["\n\n\n", "\n\n", "\n", "。", "！", "？", " ", ""]
 
 # 存储配置
 store:

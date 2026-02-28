@@ -8,7 +8,7 @@ from .store.database import DatabaseStore
 from .store.jsonl_exporter import JSONLExporter
 from .store.sqlite import SQLiteProcessState
 from .connectors.demo import DemoConnector
-from .pipeline.chunker import Chunker
+from .pipeline.chunker import create_chunker_from_config
 from .pipeline.extractor import Extractor
 from .pipeline.pipeline import Pipeline
 from .llm.client import DummyLLMClient
@@ -74,10 +74,7 @@ def run_command(args):
     
     # 初始化 Pipeline（使用 DummyLLMClient，后续可替换为真实 LLM 实现）
     llm_client = DummyLLMClient()
-    chunker = Chunker(
-        chunk_size=config.get('pipeline', {}).get('chunk_size', 1000),
-        chunk_overlap=config.get('pipeline', {}).get('chunk_overlap', 200)
-    )
+    chunker = create_chunker_from_config(config)
     extractor = Extractor(llm_client=llm_client)
     pipeline = Pipeline(chunker=chunker, extractor=extractor)
     
